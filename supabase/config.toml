@@ -499,3 +499,6 @@ verify_jwt = false
 
 [functions.password-reset-confirm]
 verify_jwt = false
+
+[functions.tamagotchi-profile]
+verify_jwt = true
