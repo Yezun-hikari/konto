@@ -32,7 +32,14 @@ Die CI (`npm run check:sdk`) bricht ab, wenn `sdk/dist` nicht zum Quelltext pass
 | `#/konto?return=…` | Status, Passwort ändern, Wiederherstellungs-E-Mail, Abmelden, Konto löschen |
 | `#/reset-request` | Benutzername → Link per E-Mail (immer dieselbe Antwort) |
 | `#/reset?token=…` | Neues Passwort setzen (Link aus der E-Mail, 1 h gültig), danach automatisch angemeldet |
-| `#/verify-email?token=…` | Wiederherstellungs-E-Mail bestätigen |
+| `#/verify-email?token=…` | E-Mail-Adresse bestätigen (Link aus der E-Mail, dann ein Klick) |
+| `#/bestaetigen` | Konto mit unbestätigter E-Mail: Link erneut senden, Adresse ändern (ersetzt die meisten Seiten bis zur Bestätigung) |
+| `#/anmeldung` | Rückkehr von Google, schließt die Anmeldung ab |
+| `#/benutzername` | Google-Konten wählen nach der ersten Anmeldung ihren Benutzernamen |
+| `#/datenschutz`, `#/nutzungsbedingungen` | Rechtstexte |
+
+Der Build ergänzt eine Content-Security-Policy als `<meta>` (`app/csp.ts`): Verbindungen sind nur zum Projekt aus
+`VITE_SUPABASE_URL` erlaubt, eingebettete Skripte nur per Hash. Im Dev-Server gilt sie nicht.
 
 `return` wird nur akzeptiert, wenn es auf `https://yezun.de/…` (oder denselben Origin) zeigt – sonst bleibt man
 auf der Konto-Seite (kein Open Redirect).
@@ -50,11 +57,11 @@ Die Seite ist dann unter `https://yezun.de/konto/` erreichbar (Custom Domain des
 
    ```json
    "dependencies": {
-     "@yezun/konto": "github:Yezun-hikari/konto#v0.1.0"
+     "@yezun/konto": "github:Yezun-hikari/konto#v0.2.0"
    }
    ```
 
-   oder `npm i github:Yezun-hikari/konto#v0.1.0`. `@supabase/supabase-js` kommt automatisch als Abhängigkeit mit.
+   oder `npm i github:Yezun-hikari/konto#v0.2.0`. `@supabase/supabase-js` kommt automatisch als Abhängigkeit mit.
    Es wird nichts gebaut: das Paket enthält fertiges JS + `.d.ts` aus `sdk/dist`.
 
 2. Konfiguration – eine der beiden Varianten:
@@ -81,7 +88,7 @@ Die Seite ist dann unter `https://yezun.de/konto/` erreichbar (Custom Domain des
    import { ready, currentUser, onAuthChange, loginUrl, accountUrl, getClient } from '@yezun/konto';
 
    await ready;
-   const user = currentUser();             // null | { id, username, isGuest }
+   const user = currentUser();             // null | { id, username, isGuest, status, … }, siehe sdk/README.md
    link.href = user && !user.isGuest ? accountUrl() : loginUrl();  // Rücksprung auf die aktuelle Seite
    onAuthChange((u) => render(u));
    const { data } = await getClient().from('handwriting_glyphs').select('*');

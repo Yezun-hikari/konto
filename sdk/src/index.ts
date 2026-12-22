@@ -15,7 +15,7 @@
  * on first use, so `configure()` only has to run before the first SDK call (top of the entry module).
  */
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
-import { AuthFailure, fail, functionErrorInfo, functionFailure, MSG, NOT_CONFIGURED } from './errors.js';
+import { AuthFailure, fail, functionFailure, MSG, NOT_CONFIGURED } from './errors.js';
 import { checkPassword, EMAIL_DOMAIN, MIN_PASSWORD, normalizeRecoveryEmail, normalizeUsername, toEmail, USERNAME_RE } from './rules.js';
 import { buildAccountUrl, DEFAULT_ACCOUNT_URL, safeReturnUrl } from './return-url.js';
 
@@ -69,6 +69,8 @@ export interface RecoveryEmailStatus {
   /** Possibly masked address (e.g. "a***@example.org"), null if none is stored. */
   email: string | null;
   verified: boolean;
+  /** Possibly masked new address that waits for confirmation; until then the confirmed `email` stays valid. */
+  pendingEmail: string | null;
 }
 
 const STORAGE_KEY = 'yezun-games-auth'; // shared by all sites on yezun.de – never change
@@ -156,6 +158,19 @@ export function configure(opts: KontoConfig): void {
   config = next;
 }
 
+/**
+ * fetch for the client. supabase-js throws the stored session away when refreshing an expired token is answered with
+ * 429, which would cost guests their account for good. Passed on as 503 it counts as a temporary failure: the session
+ * stays stored and the refresh is retried. Body and headers (Retry-After) are kept.
+ */
+async function clientFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const res = await fetch(input, init);
+  if (res.status !== 429) return res;
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (!url.pathname.endsWith('/auth/v1/token') || url.searchParams.get('grant_type') !== 'refresh_token') return res;
+  return new Response(res.body, { status: 503, statusText: res.statusText, headers: res.headers });
+}
+
 /** Creates the client on first use. Returns null when no configuration is available. */
 function init(): SupabaseClient | null {
   if (client) return client;
@@ -164,6 +179,7 @@ function init(): SupabaseClient | null {
   callback = captureCallback();
   const c = createClient(cfg.url, cfg.anonKey, {
     auth: { storageKey: storageKey(cfg), flowType: 'pkce', detectSessionInUrl: true },
+    global: { fetch: clientFetch },
   });
   client = c;
   clientConfig = cfg;
@@ -195,20 +211,24 @@ export const ready: Promise<void> = new Promise<void>((r) => setTimeout(r, 0)).t
 
 /**
  * Asks the server whether the stored session's user still exists (e.g. account deleted on another device).
- * If not, signs out locally so the next ensureSession() starts a fresh guest. Network errors keep the session.
+ * If not, signs out locally so the next ensureSession() starts a fresh guest. Everything that does not say so clearly
+ * (network errors, rate limits, a 401 of the API gateway for a wrong key) keeps the session: guests cannot sign in again.
  */
 export async function dropDeadSession(): Promise<void> {
   const c = getClient();
   const { error } = await c.auth.getUser();
-  if (error?.status && error.status >= 400 && error.status < 500) await c.auth.signOut({ scope: 'local' });
+  // session_not_found arrives as AuthSessionMissingError, user_not_found / bad_jwt as 403 (404 in old versions)
+  if (error && (error.name === 'AuthSessionMissingError' || error.status === 403 || error.status === 404)) {
+    await c.auth.signOut({ scope: 'local' });
+  }
 }
 
 const SYNTHETIC_SUFFIX = '@' + EMAIL_DOMAIN;
 
-/** Maps a supabase-js user to AuthUser. Exported for tests only. */
 /** Accounts registered in this tab whose token does not carry the email_verified claim yet. */
 const unverifiedIds = new Set<string>();
 
+/** Maps a supabase-js user to AuthUser. Exported for tests only. */
 export function toAuthUser(u: Session['user'] | null | undefined): AuthUser | null {
   if (!u) return null;
   const email = (u.email ?? '').toLowerCase();
@@ -238,6 +258,13 @@ export const currentUser = (): AuthUser | null => toUser(session);
 /** True when there is no account yet or the session is anonymous. */
 export const isGuest = (): boolean => currentUser()?.isGuest ?? true;
 
+/** The user after a successful sign-in / account change; throws when the session is gone in the meantime. */
+function signedInUser(): AuthUser {
+  const u = currentUser();
+  if (!u) throw new AuthFailure(MSG.sessionExpired, { code: 'unauthorized' });
+  return u;
+}
+
 /** Calls cb now and on every sign-in / sign-out / user change. Returns an unsubscribe function. */
 export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
   const c = init();
@@ -249,6 +276,30 @@ export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
   return () => data.subscription.unsubscribe();
 }
 
+const isTransient = (e: { status?: number; name?: string; code?: string } | null | undefined): boolean =>
+  !!e && (e.status === 429 || e.code === 'over_request_rate_limit' || e.name === 'AuthRetryableFetchError' || e.status === 0);
+
+/**
+ * The stored session, or null when there is none. Throws when there is one but its expired token cannot be refreshed
+ * right now (offline, 5xx): it must not be mistaken for "no session" and be overwritten by a new one.
+ */
+async function storedSession(c: SupabaseClient): Promise<Session | null> {
+  const { data, error } = await c.auth.getSession();
+  if (!data.session && isTransient(error)) throw fail(error);
+  return data.session;
+}
+
+/**
+ * Deletes a guest that was replaced by another account (best effort). Waits for the answer (at most 3 s), because
+ * callers leave the page right afterwards, which would cancel the request.
+ */
+async function deleteGuest(c: SupabaseClient, guestToken: string): Promise<void> {
+  const request = c.functions
+    .invoke('delete-account', { body: {}, headers: { Authorization: `Bearer ${guestToken}` } })
+    .then(() => {}, () => {});
+  await Promise.race([request, new Promise<void>((r) => setTimeout(r, 3000))]);
+}
+
 let pending: Promise<AuthUser> | null = null;
 
 /** Returns the current user, signing in anonymously (as guest) if there is no session yet. */
@@ -256,8 +307,8 @@ export function ensureSession(): Promise<AuthUser> {
   pending ??= (async () => {
     const c = getClient();
     await whenLoaded();
-    const { data } = await c.auth.getSession();
-    if (data.session) return toUser(data.session)!;
+    const s = await storedSession(c);
+    if (s) return toUser(s)!;
     const { data: d, error } = await c.auth.signInAnonymously();
     if (error || !d.session) throw fail(error);
     return toUser(d.session)!;
@@ -273,9 +324,13 @@ function isUsernameTaken(e: { message?: string; code?: string; status?: number }
   return (e.status ?? 0) >= 500 && /database error (saving new|updating) user/i.test(e.message ?? '');
 }
 
-/** Reloads the session (new JWT claims) and updates the cached one. */
+/**
+ * Reloads the session (new JWT claims) and updates the cached one. Throws AuthFailure on failure. No retry here:
+ * supabase-js already retries temporary failures and answers from a cache for a minute after giving up.
+ */
 async function refresh(c: SupabaseClient): Promise<void> {
-  const { data } = await c.auth.refreshSession();
+  const { data, error } = await c.auth.refreshSession();
+  if (error) throw fail(error);
   if (data?.session) session = data.session;
 }
 
@@ -296,8 +351,7 @@ export async function register(username: string, password: string, email: string
   const u = normalizeUsername(username);
   checkPassword(password);
   await whenLoaded();
-  const { data } = await c.auth.getSession();
-  const s = data.session;
+  const s = await storedSession(c);
   if (s && !toUser(s)!.isGuest) throw new AuthFailure('Du bist bereits angemeldet.');
   const taken = (err: Parameters<typeof fail>[0]) =>
     isUsernameTaken(err) ? new AuthFailure(MSG.usernameTaken, { code: 'username_taken' }) : fail(err);
@@ -312,14 +366,7 @@ export async function register(username: string, password: string, email: string
   // updateUser does not always refresh the cached session's user; refresh so is_anonymous=false (and the
   // username claim) is visible
   // A failed refresh (or a token without the claim) must not make the new account look active.
-  for (let i = 0; i < 2; i++) {
-    try {
-      await refresh(c);
-      break;
-    } catch {
-      /* retry once */
-    }
-  }
+  await refresh(c).catch(() => {});
   const fresh = session?.user;
   if (fresh && (fresh.app_metadata as Record<string, unknown> | undefined)?.email_verified !== true) {
     unverifiedIds.add(fresh.id);
@@ -327,13 +374,16 @@ export async function register(username: string, password: string, email: string
   try {
     await setRecoveryEmail(password, e);
   } catch (err) {
+    const code = err instanceof AuthFailure ? err.code : undefined;
     const why = err instanceof AuthFailure ? err.message : MSG.unknown;
     throw new AuthFailure(
-      `Konto erstellt, aber die E-Mail-Adresse konnte nicht gespeichert werden: ${why} Bitte unter Konto erneut eintragen.`,
-      { accountCreated: true, code: err instanceof AuthFailure ? err.code : undefined },
+      code === 'mail_failed' // the address is stored, only the mail did not go out
+        ? 'Konto erstellt, aber der Bestätigungslink konnte nicht gesendet werden. Bitte später unter Konto erneut senden.'
+        : `Konto erstellt, aber die E-Mail-Adresse konnte nicht gespeichert werden: ${why} Bitte unter Konto erneut eintragen.`,
+      { accountCreated: true, code },
     );
   }
-  return currentUser()!;
+  return signedInUser();
 }
 
 /**
@@ -346,20 +396,18 @@ export async function login(username: string, password: string): Promise<AuthUse
   // Same message for malformed names as for wrong credentials: never reveal whether a name exists.
   if (!USERNAME_RE.test(u) || !password) throw new AuthFailure('Benutzername oder Passwort falsch.');
   await whenLoaded();
-  const guest = (await c.auth.getSession()).data.session;
+  const guest = await storedSession(c);
   const guestToken = guest && toUser(guest)!.isGuest ? guest.access_token : null;
   const { data: signedIn, error } = await c.auth.signInWithPassword({ email: toEmail(u), password });
   if (signedIn?.session) session = signedIn.session;
   if (error) {
-    if (error.status === 429 || error.name === 'AuthRetryableFetchError') throw fail(error);
-    throw new AuthFailure('Benutzername oder Passwort falsch.');
+    if (error.code === 'invalid_credentials' || (error.status === 400 && !error.code)) {
+      throw new AuthFailure('Benutzername oder Passwort falsch.');
+    }
+    throw fail(error, 'Anmeldung fehlgeschlagen. Bitte später erneut versuchen.');
   }
-  if (guestToken) {
-    c.functions
-      .invoke('delete-account', { body: {}, headers: { Authorization: `Bearer ${guestToken}` } })
-      .catch(() => {});
-  }
-  return currentUser()!;
+  if (guestToken) await deleteGuest(c, guestToken);
+  return signedInUser();
 }
 
 /** Signs out on this device. A later ensureSession() starts a new guest. */
@@ -384,6 +432,8 @@ export async function changePassword(currentPassword: string, newPassword: strin
     { password: currentPassword, newPassword },
     'Passwort konnte nicht geändert werden. Bitte erneut versuchen.',
   );
+  // If the server ended this session as well, notice it now (currentUser() is null then), not at the next refresh.
+  await dropDeadSession().catch(() => {});
 }
 
 /**
@@ -412,18 +462,7 @@ export async function deleteAccount(passwordOrConfirm?: string | { confirm: stri
     body = { password };
   }
   // the server verifies password / confirmation; running matches are scored as a loss before deletion
-  const { error } = await c.functions.invoke('delete-account', { body });
-  if (error) {
-    const info = await functionErrorInfo(error);
-    if (info === null) throw new AuthFailure(MSG.network);
-    if (info.code === 'wrong_password') throw new AuthFailure(MSG.wrongPassword, { code: info.code });
-    if (info.code === 'rate_limited') throw new AuthFailure(MSG.rateLimited, { code: info.code });
-    if (info.code === 'reauth_required') throw new AuthFailure(info.message ?? MSG.reauthRequired, { code: info.code });
-    if (info.code === 'confirm_mismatch' || info.code === 'username_mismatch') {
-      throw new AuthFailure('Der Benutzername stimmt nicht überein.', { code: 'confirm_mismatch' });
-    }
-    throw new AuthFailure('Löschen fehlgeschlagen. Bitte erneut versuchen.', { code: info.code });
-  }
+  await invoke('delete-account', body, 'Löschen fehlgeschlagen. Bitte erneut versuchen.');
   await c.auth.signOut({ scope: 'local' });
 }
 
@@ -438,11 +477,16 @@ export async function setUsername(username: string): Promise<AuthUser> {
   const me = currentUser();
   if (!me || me.isGuest) throw new AuthFailure(MSG.notSignedIn);
   if (me.username) throw new AuthFailure('Für dieses Konto ist bereits ein Benutzername festgelegt.');
-  await invoke('set-username', { username: u }, 'Speichern fehlgeschlagen. Bitte erneut versuchen.', {
-    username_taken: MSG.usernameTaken,
-  });
-  await refresh(c);
-  return currentUser()!;
+  try {
+    await invoke('set-username', { username: u }, 'Speichern fehlgeschlagen. Bitte erneut versuchen.');
+  } catch (e) {
+    if (!(e instanceof AuthFailure && e.code === 'username_already_set')) throw e;
+    // saved earlier, but the session could not be reloaded then: do that now
+    await refresh(c);
+    if (currentUser()?.username !== u) throw e;
+  }
+  if (currentUser()?.username !== u) await refresh(c);
+  return signedInUser();
 }
 
 // ---------- Google (OAuth, PKCE redirect to the account page) ----------
@@ -453,6 +497,8 @@ interface PendingOAuth {
   /** Guest to delete after a successful sign-in to a different account (like login()). Never logged. */
   guestId?: string;
   guestToken?: string;
+  /** reauth: the account that has to sign in again. */
+  userId?: string;
   at: number;
 }
 
@@ -489,13 +535,11 @@ function oauthRedirect(returnTo: string | null | undefined): string {
   return base.href;
 }
 
-const isTransient = (e: { status?: number; name?: string; code?: string } | null | undefined): boolean =>
-  !!e && (e.status === 429 || e.code === 'over_request_rate_limit' || e.name === 'AuthRetryableFetchError' || e.status === 0);
-
 /** signInWithOAuth; a current guest is remembered so handleOAuthReturn() can delete it afterwards. */
-async function oauthSignIn(c: SupabaseClient, returnTo: string | null | undefined, mode: 'signin' | 'reauth', guest: Session | null): Promise<void> {
+async function oauthSignIn(c: SupabaseClient, returnTo: string | null | undefined, guest: Session | null, reauthId?: string): Promise<void> {
   const g = guest && toUser(guest)!.isGuest ? guest : null;
-  savePending(g ? { mode, guestId: g.user.id, guestToken: g.access_token } : { mode });
+  if (reauthId) savePending({ mode: 'reauth', userId: reauthId });
+  else savePending(g ? { mode: 'signin', guestId: g.user.id, guestToken: g.access_token } : { mode: 'signin' });
   const { error } = await c.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: oauthRedirect(returnTo) } });
   if (error) {
     takePending();
@@ -512,7 +556,7 @@ async function oauthSignIn(c: SupabaseClient, returnTo: string | null | undefine
 export async function signInWithGoogle(returnTo?: string | null): Promise<void> {
   const c = getClient();
   await whenLoaded();
-  const s = (await c.auth.getSession()).data.session;
+  const s = await storedSession(c);
   const me = toUser(s);
   if (me && !me.isGuest) throw new AuthFailure('Du bist bereits angemeldet.');
   if (s && me?.isGuest) {
@@ -523,15 +567,16 @@ export async function signInWithGoogle(returnTo?: string | null): Promise<void> 
     if (isTransient(error)) throw fail(error, MSG.googleFailed);
     // e.g. identity_already_exists / manual_linking_disabled: sign in to the Google account instead
   }
-  await oauthSignIn(c, returnTo, 'signin', s);
+  await oauthSignIn(c, returnTo, s);
 }
 
 /** Fresh Google sign-in of the current Google account (needed by deleteAccount() after 10 minutes). */
 export async function reauthWithGoogle(returnTo?: string | null): Promise<void> {
   const c = getClient();
   await whenLoaded();
-  if (currentUser()?.provider !== 'google') throw new AuthFailure('Nur für Google-Konten möglich.');
-  await oauthSignIn(c, returnTo, 'reauth', null);
+  const me = currentUser();
+  if (me?.provider !== 'google') throw new AuthFailure('Nur für Google-Konten möglich.');
+  await oauthSignIn(c, returnTo, null, me.id);
 }
 
 /** True when this page load is the redirect back from an OAuth provider (`?code=…` or an OAuth error). */
@@ -574,9 +619,8 @@ export async function handleOAuthReturn(): Promise<OAuthReturn | null> {
   if (cb.error || cb.errorCode) {
     if (cb.errorCode === 'identity_already_exists' && pending?.mode === 'link') {
       // the Google identity already has an account: sign in to it; the guest is deleted afterwards
-      const s = (await c.auth.getSession()).data.session;
       try {
-        await oauthSignIn(c, returnTo, 'signin', s);
+        await oauthSignIn(c, returnTo, await storedSession(c));
       } catch (e) {
         return { status: 'error', message: e instanceof AuthFailure ? e.message : MSG.googleFailed, returnTo };
       }
@@ -586,11 +630,10 @@ export async function handleOAuthReturn(): Promise<OAuthReturn | null> {
   }
   const me = currentUser();
   if (!me || me.isGuest) return { status: 'error', message: MSG.googleFailed, returnTo };
-  if (pending?.guestToken && pending.guestId !== me.id) {
-    c.functions
-      .invoke('delete-account', { body: {}, headers: { Authorization: `Bearer ${pending.guestToken}` } })
-      .catch(() => {});
+  if (pending?.mode === 'reauth' && pending.userId !== me.id) {
+    return { status: 'error', message: 'Das war ein anderes Google-Konto. Du bist jetzt damit angemeldet; gelöscht wurde nichts.', returnTo };
   }
+  if (pending?.guestToken && pending.guestId !== me.id) await deleteGuest(c, pending.guestToken);
   return { status: 'signed_in', user: me, mode: pending?.mode ?? 'signin', returnTo };
 }
 
@@ -614,11 +657,16 @@ export const accountUrl = (returnTo: string | undefined = currentHref()): string
 
 // ---------- Recovery email / password reset (Edge Functions) ----------
 
-async function invoke<T>(fn: string, body: Record<string, unknown>, fallback: string, overrides?: Record<string, string>): Promise<T> {
+async function invoke<T>(fn: string, body: Record<string, unknown>, fallback: string): Promise<T> {
   const c = getClient();
   await whenLoaded();
   const { data, error } = await c.functions.invoke(fn, { body });
-  if (error) throw await functionFailure(error, fallback, overrides);
+  if (error) {
+    const failure = await functionFailure(error, fallback);
+    // the server does not accept the session: find out whether it is dead instead of still showing "signed in"
+    if (failure.code === 'unauthorized' && session) await dropDeadSession().catch(() => {});
+    throw failure;
+  }
   return data as T;
 }
 
@@ -629,7 +677,8 @@ function requireAccount(): void {
 
 /**
  * Stores `email` as (not yet verified) recovery address and sends a confirmation link to it.
- * The password is verified server-side. Replaces a previous address.
+ * The password is verified server-side. A previous address that is already confirmed stays valid until the new one is
+ * confirmed; an unconfirmed one is replaced.
  */
 export async function setRecoveryEmail(password: string, email: string): Promise<void> {
   getClient();
@@ -650,7 +699,8 @@ export async function removeRecoveryEmail(password: string): Promise<void> {
 }
 
 /**
- * Recovery address of the signed-in user (masked, e.g. "ma***@example.org") and whether it has been confirmed.
+ * Recovery address of the signed-in user (masked, e.g. "ma***@example.org"), whether it has been confirmed, and a new
+ * address that still waits for confirmation.
  * Reads the RPC `konto_recovery_email_status()` (no row → no address).
  */
 export async function getRecoveryEmailStatus(): Promise<RecoveryEmailStatus> {
@@ -662,9 +712,10 @@ export async function getRecoveryEmailStatus(): Promise<RecoveryEmailStatus> {
     if (!error.code && /fetch|network/i.test(error.message ?? '')) throw new AuthFailure(MSG.network);
     throw new AuthFailure('Status konnte nicht geladen werden.');
   }
-  const row = (Array.isArray(data) ? data[0] : data) as { email?: unknown; verified?: unknown } | null | undefined;
-  const email = typeof row?.email === 'string' && row.email ? row.email : null;
-  return { email, verified: email !== null && row?.verified === true };
+  const row = (Array.isArray(data) ? data[0] : data) as { email?: unknown; verified?: unknown; pending_email?: unknown } | null | undefined;
+  const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+  const email = text(row?.email);
+  return { email, verified: email !== null && row?.verified === true, pendingEmail: text(row?.pending_email) };
 }
 
 /**
@@ -705,7 +756,7 @@ export async function verifyRecoveryEmail(token: string): Promise<void> {
 }
 
 /**
- * Sends the confirmation link again to the stored, not yet confirmed address (`recovery-email-set` with
+ * Sends the confirmation link again to the address that waits for confirmation (`recovery-email-set` with
  * `{ resend: true }`, no password, rate-limited server-side).
  */
 export async function resendVerification(): Promise<void> {
@@ -720,8 +771,6 @@ export async function refreshUser(): Promise<AuthUser | null> {
   const c = getClient();
   await whenLoaded();
   if (!session) return null;
-  const { data, error } = await c.auth.refreshSession();
-  if (error) throw fail(error);
-  if (data?.session) session = data.session;
+  await refresh(c);
   return currentUser();
 }

@@ -1,6 +1,6 @@
 {
   "name": "@yezun/konto",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zentrales Konto für yezun.de: Client-SDK (@yezun/konto) und Konto-Webseite",
   "private": true,
   "type": "module",

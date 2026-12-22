@@ -1,7 +1,7 @@
 import { AuthFailure, currentUser, login, logout, onAuthChange, ready, register } from '../../../sdk/src/index.ts';
 import { announce } from '../announce.ts';
 import { section, el, form, linkBtn, note, panel, returnTarget, setFlash, shortUrl } from '../dom.ts';
-import { href, navigate, type Screen } from '../router.ts';
+import { holdRoute, href, navigate, type Screen } from '../router.ts';
 import { currentPasswordField, done, emailField, googleButton, newPasswordFields, notConfigured, orDivider, usernameField } from './common.ts';
 
 export const loginScreen: Screen = {
@@ -12,6 +12,7 @@ export const loginScreen: Screen = {
     const body = el('div', { className: 'stack' }, el('p', { className: 'muted', text: 'Lädt …' }));
     const heading = panel(root, 'Anmelden', body).querySelector('h1')!;
     let gen = 0;
+    let registering = false; // register() signs in before the email is stored: keep the form until it is done
 
     async function render(): Promise<void> {
       const my = ++gen;
@@ -101,14 +102,17 @@ export const loginScreen: Screen = {
           'Konto erstellen',
           async (f) => {
             if (f.p !== f.p2) throw new AuthFailure('Die Passwörter stimmen nicht überein.');
+            registering = true;
             try {
-              await register(f.u, f.p, f.email);
+              await holdRoute(() => register(f.u, f.p, f.email));
             } catch (e) {
               if (!(e instanceof AuthFailure && e.accountCreated)) throw e;
               setFlash(e.message, 'warn'); // the account exists: continue on the account page
               announce('Konto erstellt.');
               navigate('konto', { return: ret });
               return;
+            } finally {
+              registering = false;
             }
             setFlash(`Konto erstellt. Wir haben dir einen Bestätigungslink an ${f.email.trim()} geschickt.`, 'ok');
             announce('Konto erstellt.');
@@ -169,6 +173,7 @@ export const loginScreen: Screen = {
     let shown: string | undefined;
     // token refreshes also fire auth events: only re-render (and wipe typed input) when the user really changed
     const unsub = onAuthChange((u) => {
+      if (registering) return;
       const key = u ? `${u.id}:${u.username}` : '';
       if (key !== shown) (shown = key), void render();
     });

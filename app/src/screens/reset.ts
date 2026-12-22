@@ -1,4 +1,4 @@
-import { AuthFailure, confirmPasswordReset, login, requestPasswordReset } from '../../../sdk/src/index.ts';
+import { AuthFailure, confirmPasswordReset, currentUser, login, ready, requestPasswordReset } from '../../../sdk/src/index.ts';
 import { announce } from '../announce.ts';
 import { section, el, form, linkBtn, note, panel, returnTarget } from '../dom.ts';
 import { href, navigate, scrubParams, type Screen } from '../router.ts';
@@ -22,6 +22,7 @@ export const resetScreen: Screen = {
       );
       return;
     }
+    scrubParams('reset'); // the form keeps the token in memory; keep it out of the address bar and the history
     body.append(
       section(
         'Neues Passwort festlegen',
@@ -29,10 +30,13 @@ export const resetScreen: Screen = {
         form(newPasswordFields('Neues Passwort'), 'Passwort speichern', async (f) => {
           if (f.p !== f.p2) throw new AuthFailure('Die Passwörter stimmen nicht überein.');
           const { username } = await confirmPasswordReset(token, f.p);
-          scrubParams('reset'); // the token is used up: keep it out of the history
           announce('Passwort geändert.');
-          // the server ended all sessions of the account: sign in right away with the new password
-          if (username) {
+          // the server ended all sessions of the account: sign in right away with the new password, but never replace a
+          // guest (login() deletes it; the login page warns about that) or another account
+          await ready;
+          const me = currentUser();
+          const free = !me || (!me.isGuest && me.username === username);
+          if (username && free) {
             try {
               await login(username, f.p);
               navigate('konto');
@@ -45,10 +49,13 @@ export const resetScreen: Screen = {
             section(
               'Passwort geändert',
               note('Dein neues Passwort ist gespeichert. Du kannst dich jetzt damit anmelden.', 'ok'),
+              ...(me && !me.isGuest && !free ? [note(`Auf diesem Gerät bist du noch mit einem anderen Konto angemeldet (${me.username ?? 'Google'}). Melde es vorher ab.`)] : []),
               linkBtn('Zur Anmeldung', href('login'), true),
             ),
           );
-          body.querySelector<HTMLElement>('h2')?.focus();
+          const h2 = body.querySelector<HTMLElement>('h2');
+          h2?.setAttribute('tabindex', '-1');
+          h2?.focus();
         }),
       ),
     );

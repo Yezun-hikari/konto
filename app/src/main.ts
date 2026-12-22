@@ -35,9 +35,11 @@ if (isConfigured() && isOAuthReturn()) {
   history.replaceState(null, '', location.pathname + location.search + href('anmeldung', { return: ret }));
 }
 
-// An account whose email is not confirmed yet only sees the confirmation screen (except the link target itself
-// and the legal pages).
-const OPEN_FOR_UNVERIFIED = new Set(['verify-email', 'anmeldung', 'bestaetigen', 'datenschutz', 'nutzungsbedingungen']);
+// An account whose email is not confirmed yet only sees the confirmation screen (except the link target itself,
+// the password reset, whose link may belong to another account, and the legal pages).
+const OPEN_FOR_UNVERIFIED = new Set([
+  'verify-email', 'reset', 'reset-request', 'anmeldung', 'bestaetigen', 'datenschutz', 'nutzungsbedingungen',
+]);
 setGuard((id) => (currentUser()?.status === 'unverified' && !OPEN_FOR_UNVERIFIED.has(id) ? 'bestaetigen' : null));
 
 initTheme(document.querySelector<HTMLButtonElement>('#theme-toggle')!);
@@ -56,10 +58,4 @@ onRoute((params) => {
 });
 startRouter(document.querySelector<HTMLElement>('#app')!);
 
-let blocked = false;
-onAuthChange((u) => {
-  const now = u?.status === 'unverified';
-  if (now === blocked) return;
-  blocked = now;
-  refreshRoute();
-});
+onAuthChange(() => refreshRoute()); // the guard's answer may have changed

@@ -1,5 +1,5 @@
 // Datenschutzerklärung. Facts follow the code: supabase/migrations, supabase/functions, sdk/src, app/src and the
-// READMEs/sources of the xox and handwriting sites. Keep this text in line when data handling changes.
+// READMEs/sources of the xox and handwriting sites (Pixelpet: supabase/migrations/*_tamagotchi*.sql). Keep this text in line when data handling changes.
 import type { LegalDoc } from './types.ts';
 
 const KONTO = '#/konto';
@@ -7,10 +7,10 @@ const TERMS = '#/nutzungsbedingungen';
 
 export const datenschutz: LegalDoc = {
   title: 'Datenschutzerklärung',
-  stand: '10. November 2026',
+  stand: '22. Dezember 2026',
   intro: [
     {
-      p: 'Diese Erklärung gilt für die Seiten auf yezun.de, die das gemeinsame yezun.de-Konto nutzen: die Konto-Seite (yezun.de/konto), das Spiel XOX (yezun.de/xox) und die Handschrift-App (yezun.de/handwriting). Sie beschreibt, welche personenbezogenen Daten dabei verarbeitet werden, wozu und wie lange.',
+      p: 'Diese Erklärung gilt für die Seiten auf yezun.de, die das gemeinsame yezun.de-Konto nutzen: die Konto-Seite (yezun.de/konto), das Spiel XOX (yezun.de/xox), die Handschrift-App (yezun.de/handwriting) und das Haustier-Spiel Pixelpet (yezun.de/pixelpet). Sie beschreibt, welche personenbezogenen Daten dabei verarbeitet werden, wozu und wie lange.',
     },
     {
       p: 'Kurz gesagt: Wir speichern nur, was für Konto und Funktionen nötig ist. Es gibt keine Werbung, keine Analyse- oder Tracking-Dienste und keine Cookies. Schriften werden von yezun.de selbst ausgeliefert, nicht von Drittanbietern.',
@@ -50,12 +50,12 @@ export const datenschutz: LegalDoc = {
             'den Benutzernamen (3–20 Zeichen), mit dem du dich anmeldest;',
             'dein Passwort, das ausschließlich als Hash-Wert (bcrypt) gespeichert wird – im Klartext kennt es niemand, auch wir nicht;',
             'eine interne Anmeldeadresse der Form benutzername@users.yezun-games.invalid. Sie ist keine echte E-Mail-Adresse und dient nur der technischen Anmeldung;',
-            'deine E-Mail-Adresse samt Bestätigungsstatus und Zeitpunkten. Wir nutzen sie nur, um dir den Bestätigungslink und auf Wunsch einen Link zum Zurücksetzen des Passworts zu schicken. Sie ist für niemanden sichtbar und wird nicht für Werbung oder Newsletter verwendet. Du kannst sie in deinem Konto ändern;',
+            'deine E-Mail-Adresse samt Bestätigungsstatus und Zeitpunkten; änderst du sie, bis zur Bestätigung zusätzlich die neue Adresse. Wir nutzen sie nur, um dir den Bestätigungslink, auf Wunsch einen Link zum Zurücksetzen des Passworts und Sicherheitshinweise zu schicken: Wird dein Passwort oder deine E-Mail-Adresse geändert, das Passwort zurückgesetzt oder die Adresse entfernt, geht ein Hinweis an die bestätigte Adresse. Sie ist für niemanden sichtbar und wird nicht für Werbung oder Newsletter verwendet. Du kannst sie in deinem Konto ändern;',
             'technische Kontodaten wie Erstellungszeitpunkt, letzte Anmeldung und deine Anmeldesitzungen. Der Anmeldedienst (Supabase Auth) protokolliert dabei auch IP-Adresse und Browserkennung, um Sitzungen zu verwalten und Missbrauch zu erkennen.',
           ],
         },
         {
-          p: 'Meldest du dich mit Google an, gilt zusätzlich Abschnitt 7. Ein Konto mit Google hat kein Passwort; an die Stelle der bestätigten E-Mail-Adresse tritt die Adresse deines Google-Kontos.',
+          p: 'Meldest du dich mit Google an, gilt zusätzlich Abschnitt 8. Ein Konto mit Google hat kein Passwort; an die Stelle der bestätigten E-Mail-Adresse tritt die Adresse deines Google-Kontos.',
         },
         {
           p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung des Kontos gemäß den Nutzungsbedingungen). Die Daten bleiben gespeichert, bis du dein Konto löschst.',
@@ -122,6 +122,28 @@ export const datenschutz: LegalDoc = {
       ],
     },
     {
+      heading: 'Pixelpet',
+      blocks: [
+        { p: 'Die Online-Funktionen von Pixelpet gibt es nur mit einem bestätigten Konto. Dabei verarbeiten wir:' },
+        {
+          ul: [
+            'deinen Spielstand mit dem Zeitpunkt der letzten Speicherung. Darauf hast nur du Zugriff;',
+            'ein Profil deines Haustiers: dein Benutzername, Name und Aussehen des Haustiers, Alter, Generation, Sammel- und Erfolgszahlen, Münzen, sein Zustand (z. B. Stimmung, Hunger, krank, schläft) und der Zeitpunkt der letzten Änderung. Das Profil können alle angemeldeten Personen sehen, auch Gäste, zum Beispiel in der Bestenliste. Ist es verborgen, bleibt es gespeichert, ist aber für andere nicht mehr sichtbar;',
+            'deine Freundesliste und Freundschaftsanfragen samt Status und Zeitpunkten;',
+            'Besuche bei anderen Haustieren, verschickte und erhaltene Geschenke sowie Heiratsanträge und Hochzeiten (mit Benutzernamen und Haustiernamen beider Seiten), jeweils mit Zeitpunkt;',
+            'deinen Online-Status: den Zeitpunkt, zu dem das Spiel bei dir zuletzt geöffnet war. Gespeichert wird immer nur der letzte Zeitpunkt. Sehen können ihn nur Personen, mit denen du gegenseitig befreundet bist, und nur solange dein Profil sichtbar ist;',
+            'Ergebnisse von Duellen mit Freunden und den Punktestand gegen jeden Freund.',
+          ],
+        },
+        {
+          p: 'Bei gemeinsamen Live-Besuchen werden Bewegungen, Grüße und die Anwesenheit im Raum über unseren Dienstleister Supabase an die beteiligten Freunde übertragen; in den Tabellen des Spiels werden sie nicht gespeichert. Der Name des Haustiers wird vor dem Veröffentlichen automatisch auf anstößige Wörter geprüft.',
+        },
+        {
+          p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Prüfung von Namen Art. 6 Abs. 1 lit. f DSGVO. Die Daten bleiben höchstens gespeichert, bis du dein Konto löschst; Einträge, an denen zwei Konten beteiligt sind, bis eines der beiden gelöscht wird. Ältere Besuche, eingelöste Geschenke, erledigte Heiratsanträge und einzelne Duell-Ergebnisse werden bei weiterer Nutzung schon früher entfernt.',
+        },
+      ],
+    },
+    {
       heading: 'Anmeldung mit Google',
       blocks: [
         {
@@ -161,12 +183,12 @@ export const datenschutz: LegalDoc = {
               { field: 'supabaseRegion' },
               '; die Daten werden also in der EU gespeichert. Als US-Unternehmen kann Supabase dennoch Zugriff auf die Daten haben.',
             ],
-            'Resend Inc. (USA): Versand der Konto-E-Mails (Bestätigungs- und Passwort-Links) im Namen von konto@yezun.de. Resend erhält dafür die Empfängeradresse und den Inhalt der E-Mail.',
+            'Resend Inc. (USA): Versand der Konto-E-Mails (Bestätigungs- und Passwort-Links, Sicherheitshinweise) im Namen von konto@yezun.de. Resend erhält dafür die Empfängeradresse und den Inhalt der E-Mail.',
             'GitHub Inc. (USA): Auslieferung der Webseiten (Abschnitt 2).',
           ],
         },
         {
-          p: 'Google erhält Daten nur, wenn du die Google-Anmeldung wählst (Abschnitt 7). Andere Spielende sehen in XOX deinen Spitznamen, deine Wertung, den Partieverlauf und deine Chatnachrichten in gemeinsamen Partien. Darüber hinaus geben wir keine Daten weiter und verkaufen keine Daten.',
+          p: 'Google erhält Daten nur, wenn du die Google-Anmeldung wählst (Abschnitt 8). Andere Spielende sehen in XOX deinen Spitznamen, deine Wertung, den Partieverlauf und deine Chatnachrichten in gemeinsamen Partien; in Pixelpet sehen sie das Profil deines Haustiers mit deinem Benutzernamen (Abschnitt 7). Darüber hinaus geben wir keine Daten weiter und verkaufen keine Daten.',
         },
         { h3: 'Übermittlung in die USA' },
         {
@@ -179,7 +201,7 @@ export const datenschutz: LegalDoc = {
       blocks: [
         {
           ul: [
-            'Kontodaten, Spitzname, Wertung, Partien und Handschrift-Daten: bis zur Löschung deines Kontos (Partien: bis eines der beiden beteiligten Konten gelöscht wird);',
+            'Kontodaten, Spitzname, Wertung, Partien, Handschrift- und Pixelpet-Daten: bis zur Löschung deines Kontos (Partien und gemeinsame Pixelpet-Einträge: bis eines der beiden beteiligten Konten gelöscht wird);',
             'Gastkonten: bis zur Löschung durch dich, spätestens nach 30 Tagen ohne Nutzung;',
             'Chatnachrichten: 24 Stunden;',
             'Links in E-Mails: 24 Stunden bzw. 1 Stunde gültig, danach innerhalb einer Stunde gelöscht;',
@@ -209,7 +231,7 @@ export const datenschutz: LegalDoc = {
           p: [
             'Dein Konto oder deine Gastdaten kannst du jederzeit selbst auf der ',
             { text: 'Konto-Seite', href: KONTO },
-            ' löschen. Dabei werden alle zugehörigen Daten entfernt, einschließlich Benutzername, E-Mail-Adresse, Wertungen, Partien und Handschrift-Daten. Für alle anderen Anliegen schreib an ',
+            ' löschen. Dabei werden alle zugehörigen Daten entfernt, einschließlich Benutzername, E-Mail-Adresse, Wertungen, Partien, Handschrift- und Pixelpet-Daten. Für alle anderen Anliegen schreib an ',
             { field: 'email', mailto: true },
             '.',
           ],
@@ -223,7 +245,7 @@ export const datenschutz: LegalDoc = {
           p: 'Für ein Konto mit Passwort sind Benutzername, Passwort und E-Mail-Adresse erforderlich; ohne sie kann kein Konto angelegt werden. XOX kannst du auch ohne diese Angaben als Gast spielen.',
         },
         {
-          p: 'Eine automatisierte Entscheidungsfindung einschließlich Profiling im Sinne von Art. 22 DSGVO findet nicht statt. Die automatische Wortprüfung von Spitznamen und Chatnachrichten verhindert lediglich das Speichern einzelner Texte.',
+          p: 'Eine automatisierte Entscheidungsfindung einschließlich Profiling im Sinne von Art. 22 DSGVO findet nicht statt. Die automatische Wortprüfung von Spitznamen, Haustiernamen und Chatnachrichten verhindert lediglich das Speichern einzelner Texte.',
         },
       ],
     },
