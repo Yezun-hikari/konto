@@ -3,6 +3,7 @@
 
 export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 export const MIN_PASSWORD = 8;
+/** In UTF-8 BYTES (bcrypt / GoTrue limit): umlauts count twice, most emoji four times. */
 export const MAX_PASSWORD = 72;
 /** Synthetic auth.users address (see trigger enforce_synthetic_email). */
 export const SYNTHETIC_DOMAIN = '@users.yezun-games.invalid';
@@ -49,8 +50,13 @@ export function usernameFromEmail(email: string | undefined | null): string | nu
   return USERNAME_RE.test(u) ? u : null;
 }
 
+/** True when the password has more than MAX_PASSWORD UTF-8 bytes. */
+export function passwordTooLong(p: string): boolean {
+  return new TextEncoder().encode(p).length > MAX_PASSWORD;
+}
+
 export function validPassword(p: unknown): p is string {
-  return typeof p === 'string' && p.length >= MIN_PASSWORD && p.length <= MAX_PASSWORD;
+  return typeof p === 'string' && p.length >= MIN_PASSWORD && !passwordTooLong(p);
 }
 
 export function escapeHtml(s: string): string {
@@ -77,20 +83,23 @@ export interface Mail {
   html: string;
 }
 
-function render(subject: string, paragraphs: string[], link: { url: string; label: string }, after: string[]): Mail {
-  const text = [...paragraphs, link.url, ...after, `Yezun Konto\n${KONTO_URL}`].join('\n\n') + '\n';
+/** url and label are already HTML-escaped. */
+const button = (url: string, label: string) =>
+  `<p style="margin:24px 0"><a href="${url}" style="display:inline-block;padding:12px 20px;border-radius:6px;` +
+  `background:#1a56db;color:#ffffff;text-decoration:none;font-weight:600">${label}</a></p>` +
+  `<p style="margin:0 0 16px;font-size:14px;color:#555">Falls der Knopf nicht funktioniert, diesen Link kopieren:<br>` +
+  `<a href="${url}" style="color:#1a56db;word-break:break-all">${url}</a></p>`;
+
+function render(subject: string, paragraphs: string[], link: { url: string; label: string } | null, after: string[]): Mail {
+  const text = [...paragraphs, ...(link ? [link.url] : []), ...after, `Yezun Konto\n${KONTO_URL}`].join('\n\n') + '\n';
   const p = (t: string) => `<p style="margin:0 0 16px">${escapeHtml(t)}</p>`;
-  const url = escapeHtml(link.url);
   const html =
     '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>' + escapeHtml(subject) + '</title></head>' +
     '<body style="margin:0;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;' +
     'font-size:16px;line-height:1.5;color:#1a1a1a;background:#ffffff">' +
     '<div style="max-width:560px;margin:0 auto">' +
     paragraphs.map(p).join('') +
-    `<p style="margin:24px 0"><a href="${url}" style="display:inline-block;padding:12px 20px;border-radius:6px;` +
-    `background:#1a56db;color:#ffffff;text-decoration:none;font-weight:600">${escapeHtml(link.label)}</a></p>` +
-    `<p style="margin:0 0 16px;font-size:14px;color:#555">Falls der Knopf nicht funktioniert, diesen Link kopieren:<br>` +
-    `<a href="${url}" style="color:#1a56db;word-break:break-all">${url}</a></p>` +
+    (link ? button(escapeHtml(link.url), escapeHtml(link.label)) : '') +
     after.map(p).join('') +
     `<p style="margin:24px 0 0;font-size:14px;color:#555">Yezun Konto · ` +
     `<a href="${escapeHtml(KONTO_URL)}" style="color:#555">${escapeHtml(KONTO_URL)}</a></p>` +
@@ -126,6 +135,57 @@ export function resetMail(username: string, token: string): Mail {
       'Nach dem Zurücksetzen wirst du auf allen Geräten abgemeldet.',
     ],
   );
+}
+
+export type NoticeKind = 'email_change' | 'email_removed' | 'password_changed' | 'password_reset';
+
+/** Security notice to the confirmed recovery address. Contains no token link, only the address of the account page. */
+export function noticeMail(username: string, kind: NoticeKind): Mail {
+  const hello = `Hallo ${username},`;
+  const konto = `Yezun-Konto „${username}“`;
+  switch (kind) {
+    case 'email_change':
+      return render(
+        'Neue Wiederherstellungs-E-Mail angefordert',
+        [
+          hello,
+          `für das ${konto} wurde eine neue Wiederherstellungs-E-Mail eingetragen. ` +
+            'Sie ersetzt diese Adresse, sobald sie bestätigt wird. Bis dahin bleibt diese Adresse gültig.',
+        ],
+        null,
+        [
+          'Warst du das nicht? Dann kennt jemand dein Passwort. Setze es sofort über „Passwort vergessen“ auf der ' +
+            'Konto-Seite zurück. Die noch unbestätigte Adresse wird dabei verworfen.',
+        ],
+      );
+    case 'email_removed':
+      return render(
+        'Wiederherstellungs-E-Mail entfernt',
+        [
+          hello,
+          `diese Adresse wurde aus dem ${konto} entfernt. Damit kann das Passwort nicht mehr per E-Mail zurückgesetzt werden.`,
+        ],
+        null,
+        ['Warst du das nicht? Dann melde dich sofort an, ändere dein Passwort und trage deine Adresse wieder ein.'],
+      );
+    case 'password_changed':
+      return render(
+        'Passwort geändert',
+        [hello, `das Passwort für das ${konto} wurde geändert. Alle anderen Geräte wurden abgemeldet.`],
+        null,
+        ['Warst du das nicht? Dann setze dein Passwort sofort über „Passwort vergessen“ auf der Konto-Seite zurück.'],
+      );
+    case 'password_reset':
+      return render(
+        'Passwort zurückgesetzt',
+        [hello, `das Passwort für das ${konto} wurde über einen Link aus einer E-Mail zurückgesetzt. Alle Geräte wurden abgemeldet.`],
+        null,
+        [
+          'Warst du das nicht? Dann hat jemand Zugriff auf dieses E-Mail-Postfach. Ändere zuerst das Passwort des ' +
+            'Postfachs und setze danach dein Konto-Passwort über „Passwort vergessen“ auf der Konto-Seite zurück.',
+        ],
+      );
+  }
 }
 
 /** The parts of a GoTrue user the account helpers look at (structurally compatible with supabase-js `User`). */

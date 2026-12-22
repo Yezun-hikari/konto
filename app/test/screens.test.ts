@@ -171,7 +171,9 @@ describe('#/konto', async () => {
     sdk.changePassword.mockImplementation(async () => void (alive || sdk.currentUser.mockReturnValue(null)));
     await formWith('Passwort ändern').submit({ old: 'x', p: 'password2', p2: 'password2' });
     const { takeFlash } = await import('../src/dom.ts');
-    if (alive) expect(root.textContent).toContain('Andere Geräte wurden abgemeldet.');
-    else expect(takeFlash()?.text).toContain('melde dich mit dem neuen Passwort wieder an');
+    if (alive) {
+      expect(root.textContent).toContain('Andere Geräte wurden abgemeldet.');
+      expect(sdk.getRecoveryEmailStatus).toHaveBeenCalledTimes(2); // a pending new address is dropped: shown again
+    } else expect(takeFlash()?.text).toContain('melde dich mit dem neuen Passwort wieder an');
   });
 });

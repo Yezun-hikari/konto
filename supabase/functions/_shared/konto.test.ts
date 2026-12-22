@@ -9,6 +9,8 @@ import {
   escapeHtml,
   normalizeEmail,
   normalizeUsername,
+  noticeMail,
+  passwordTooLong,
   resetMail,
   TOKEN_RE,
   usernameFromEmail,
@@ -49,6 +51,15 @@ describe('usernames and passwords', () => {
     expect(usernameFromEmail('alice@example.com')).toBeNull();
     expect(usernameFromEmail(undefined)).toBeNull();
   });
+  it('limits passwords to 72 UTF-8 bytes, not characters', () => {
+    expect(validPassword('x'.repeat(72))).toBe(true);
+    expect(validPassword('ä'.repeat(36))).toBe(true);
+    expect(validPassword('ä'.repeat(37))).toBe(false);
+    expect(validPassword('😀'.repeat(18))).toBe(true);
+    expect(validPassword('😀'.repeat(19))).toBe(false);
+    expect(passwordTooLong('ä'.repeat(37))).toBe(true);
+    expect(passwordTooLong('kurz')).toBe(false);
+  });
   it('checks password length 8..72', () => {
     expect(validPassword('12345678')).toBe(true);
     expect(validPassword('1234567')).toBe(false);
@@ -80,6 +91,20 @@ describe('mails', () => {
     expect(r.subject).toBe('Passwort zurücksetzen');
     expect(r.text).toContain(`https://yezun.de/konto/#/reset?token=${token}`);
     expect(r.text).toContain('1 Stunde');
+  });
+});
+
+describe('notice mails', () => {
+  it('name the account and contain no link except the account page', () => {
+    for (const kind of ['email_change', 'email_removed', 'password_changed', 'password_reset'] as const) {
+      const m = noticeMail('alice', kind);
+      expect(m.subject).not.toBe('');
+      expect(m.text).toContain('„alice“');
+      expect(m.text).toContain('Warst du das nicht?');
+      expect(`${m.text}${m.html}`).not.toMatch(/token|undefined|null/);
+      const links = [...m.html.matchAll(/href="([^"]*)"/g)].map((x) => x[1]);
+      expect(links).toEqual(['https://yezun.de/konto/']);
+    }
   });
 });
 

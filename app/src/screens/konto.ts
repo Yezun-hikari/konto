@@ -66,7 +66,9 @@ export const kontoScreen: Screen = {
       body.append(status);
 
       if (user && !user.isGuest && !google) {
-        body.append(recoveryCard(() => my === gen, (s) => fillNotice(notice, s)), passwordCard(ret), sessionCard());
+        const recovery = recoveryCard(() => my === gen, (s) => fillNotice(notice, s));
+        // a password change drops an address that still waits for confirmation: show the new state
+        body.append(recovery.card, passwordCard(ret, recovery.reload), sessionCard());
       } else if (user && google) {
         body.append(sessionCard());
       }
@@ -110,7 +112,7 @@ function fillNotice(box: HTMLElement, s: RecoveryEmailStatus): void {
   );
 }
 
-function recoveryCard(alive: () => boolean, onStatus: (s: RecoveryEmailStatus) => void): HTMLElement {
+function recoveryCard(alive: () => boolean, onStatus: (s: RecoveryEmailStatus) => void): { card: HTMLElement; reload: () => void } {
   const c = section('Wiederherstellungs-E-Mail');
   c.id = 'recovery';
   const state = el('p', { className: 'muted', text: 'Lädt …', attrs: { role: 'status' } });
@@ -182,10 +184,10 @@ function recoveryCard(alive: () => boolean, onStatus: (s: RecoveryEmailStatus) =
     }
   }
   void load();
-  return c;
+  return { card: c, reload: () => void load() };
 }
 
-function passwordCard(ret: string | null): HTMLElement {
+function passwordCard(ret: string | null, onChanged: () => void): HTMLElement {
   return section(
     'Passwort ändern',
     form([currentPasswordField(), ...newPasswordFields('Neues Passwort')], 'Passwort ändern', async (f, formEl) => {
@@ -198,6 +200,7 @@ function passwordCard(ret: string | null): HTMLElement {
         return;
       }
       formEl.reset();
+      onChanged();
       announce('Passwort geändert. Andere Geräte wurden abgemeldet.');
       return 'Passwort geändert. Andere Geräte wurden abgemeldet.';
     }),

@@ -237,8 +237,9 @@ enable_confirmations = false
 # password update from a session older than 24 h (supabase/auth internal/api/user.go). That would break the guest
 # upgrade in the SDK's register() (updateUser({ email, password }) on an anonymous session, usually older than
 # 24 h, with no address to send a nonce to) and our synthetic addresses can never receive one anyway.
-# Password changes go through the Edge Function password-change (current password verified server-side). The
-# GoTrue endpoint PUT /auth/v1/user itself still accepts a password from any valid access token; see README.
+# Password changes go through the Edge Function password-change (current password verified server-side). On the hosted
+# project "Require current password when changing password" protects the GoTrue endpoint PUT /auth/v1/user itself (see
+# README). CLI 3.0.0 has no key for that setting here, so the local stack runs without it.
 secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
