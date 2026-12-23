@@ -71,7 +71,7 @@ export const datenschutz: LegalDoc = {
         {
           ul: [
             'fehlgeschlagene Passwortprüfungen und Versuche, einen Benutzernamen festzulegen (nur Konto und Zeitpunkt) – gelöscht nach einem Tag;',
-            'für versendete E-Mails nur einen Hash-Wert (SHA-256) der Empfängeradresse und den Zeitpunkt, nicht die Adresse selbst – gelöscht nach zwei Tagen.',
+            'für versendete E-Mails nur einen Hash-Wert (SHA-256) der Empfängeradresse, die Art der E-Mail und den Zeitpunkt, nicht die Adresse selbst – gelöscht nach zwei Tagen.',
           ],
         },
         { p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse ist die Sicherheit der Konten und des Dienstes.' },
@@ -124,12 +124,16 @@ export const datenschutz: LegalDoc = {
     {
       heading: 'Pixelpet',
       blocks: [
+        {
+          p: 'Ohne bestätigtes Konto bleibt dein Spielstand ausschließlich im Speicher deines Browsers (localStorage) und wird nicht an uns übertragen. Mit einem bestätigten Konto wird er im Konto gespeichert; eine Kopie bleibt in deinem Browser, damit du auch offline spielen kannst.',
+        },
         { p: 'Die Online-Funktionen von Pixelpet gibt es nur mit einem bestätigten Konto. Dabei verarbeiten wir:' },
         {
           ul: [
             'deinen Spielstand mit dem Zeitpunkt der letzten Speicherung. Darauf hast nur du Zugriff;',
-            'ein Profil deines Haustiers: dein Benutzername, Name und Aussehen des Haustiers, Alter, Generation, Sammel- und Erfolgszahlen, Münzen, sein Zustand (z. B. Stimmung, Hunger, krank, schläft) und der Zeitpunkt der letzten Änderung. Das Profil können alle angemeldeten Personen sehen, auch Gäste, zum Beispiel in der Bestenliste. Ist es verborgen, bleibt es gespeichert, ist aber für andere nicht mehr sichtbar;',
+            'ein Profil deines Haustiers: dein Benutzername, Name und Aussehen des Haustiers, Alter, Generation, Sammel- und Erfolgszahlen, Münzen, sein Zustand (z. B. Stimmung, Hunger, krank, schläft) und der Zeitpunkt der letzten Änderung. Das Profil können alle angemeldeten Personen sehen, auch Gäste, zum Beispiel in der Bestenliste. Verbirgst du es, bleibt es gespeichert, erscheint aber nicht mehr in Bestenliste und Suche und kann nicht mehr aufgerufen werden. Bei Freundschaftsanfragen, Besuchen, Geschenken und Hochzeiten sehen die Beteiligten weiterhin deinen Benutzernamen sowie Namen und Aussehen des Haustiers;',
             'deine Freundesliste und Freundschaftsanfragen samt Status und Zeitpunkten;',
+            'die Zeitpunkte deiner verschickten Freundschaftsanfragen, um ein Tageslimit durchzusetzen. Einträge, die älter als ein Tag sind, werden bei deiner nächsten Anfrage gelöscht, spätestens mit deinem Konto;',
             'Besuche bei anderen Haustieren, verschickte und erhaltene Geschenke sowie Heiratsanträge und Hochzeiten (mit Benutzernamen und Haustiernamen beider Seiten), jeweils mit Zeitpunkt;',
             'deinen Online-Status: den Zeitpunkt, zu dem das Spiel bei dir zuletzt geöffnet war. Gespeichert wird immer nur der letzte Zeitpunkt. Sehen können ihn nur Personen, mit denen du gegenseitig befreundet bist, und nur solange dein Profil sichtbar ist;',
             'Ergebnisse von Duellen mit Freunden und den Punktestand gegen jeden Freund.',
@@ -139,7 +143,7 @@ export const datenschutz: LegalDoc = {
           p: 'Bei gemeinsamen Live-Besuchen werden Bewegungen, Grüße und die Anwesenheit im Raum über unseren Dienstleister Supabase an die beteiligten Freunde übertragen; in den Tabellen des Spiels werden sie nicht gespeichert. Der Name des Haustiers wird vor dem Veröffentlichen automatisch auf anstößige Wörter geprüft.',
         },
         {
-          p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Prüfung von Namen Art. 6 Abs. 1 lit. f DSGVO. Die Daten bleiben höchstens gespeichert, bis du dein Konto löschst; Einträge, an denen zwei Konten beteiligt sind, bis eines der beiden gelöscht wird. Ältere Besuche, eingelöste Geschenke, erledigte Heiratsanträge und einzelne Duell-Ergebnisse werden bei weiterer Nutzung schon früher entfernt.',
+          p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Prüfung von Namen und das Tageslimit für Anfragen Art. 6 Abs. 1 lit. f DSGVO. Die Daten bleiben höchstens gespeichert, bis du dein Konto löschst; Einträge, an denen zwei Konten beteiligt sind, bis eines der beiden gelöscht wird. Ältere Besuche, eingelöste Geschenke, erledigte Heiratsanträge und einzelne Duell-Ergebnisse werden bei weiterer Nutzung schon früher entfernt.',
         },
       ],
     },
@@ -168,7 +172,7 @@ export const datenschutz: LegalDoc = {
           ],
         },
         {
-          p: 'Während einer Anmeldung mit Google wird kurzzeitig ein technischer Vermerk im Sitzungsspeicher (sessionStorage) abgelegt. Diese Speicherungen sind für die von dir gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Es gibt keine Analyse, kein Tracking und keine Werbung.',
+          p: 'Während einer Anmeldung mit Google wird kurzzeitig ein technischer Vermerk im Sitzungsspeicher (sessionStorage) abgelegt. Pixelpet legt außerdem die Dateien des Spiels (ohne persönliche Daten) im Cache-Speicher deines Browsers ab, damit es auch offline funktioniert. Diese Speicherungen sind für die von dir gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Es gibt keine Analyse, kein Tracking und keine Werbung.',
         },
       ],
     },
@@ -205,8 +209,8 @@ export const datenschutz: LegalDoc = {
             'Gastkonten: bis zur Löschung durch dich, spätestens nach 30 Tagen ohne Nutzung;',
             'Chatnachrichten: 24 Stunden;',
             'Links in E-Mails: 24 Stunden bzw. 1 Stunde gültig, danach innerhalb einer Stunde gelöscht;',
-            'Protokolle zur Missbrauchsabwehr: ein bis zwei Tage;',
-            'Daten im Browser: bis du sie löschst oder dich abmeldest.',
+            'Protokolle zur Missbrauchsabwehr: ein bis zwei Tage (Tageslimit für Freundschaftsanfragen in Pixelpet: siehe Abschnitt 7);',
+            'Daten im Browser: bis du sie löschst; die Anmeldesitzung wird beim Abmelden entfernt.',
           ],
         },
       ],
