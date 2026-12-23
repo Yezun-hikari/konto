@@ -7,13 +7,13 @@ const TERMS = '#/nutzungsbedingungen';
 
 export const datenschutz: LegalDoc = {
   title: 'Datenschutzerklärung',
-  stand: '22. Dezember 2026',
+  stand: '23. Dezember 2026',
   intro: [
     {
       p: 'Diese Erklärung gilt für die Seiten auf yezun.de, die das gemeinsame yezun.de-Konto nutzen: die Konto-Seite (yezun.de/konto), das Spiel XOX (yezun.de/xox), die Handschrift-App (yezun.de/handwriting) und das Haustier-Spiel Pixelpet (yezun.de/pixelpet). Sie beschreibt, welche personenbezogenen Daten dabei verarbeitet werden, wozu und wie lange.',
     },
     {
-      p: 'Kurz gesagt: Wir speichern nur, was für Konto und Funktionen nötig ist. Es gibt keine Werbung, keine Analyse- oder Tracking-Dienste und keine Cookies. Schriften werden von yezun.de selbst ausgeliefert, nicht von Drittanbietern.',
+      p: 'Kurz gesagt: Im Konto speichern wir nur, was für Konto und Funktionen nötig ist. Es gibt keine Werbung und keine Cookies. Für die Besuchsstatistik nutzen wir Cloudflare Web Analytics (Abschnitt 2). Schriften werden von yezun.de selbst ausgeliefert, nicht von Drittanbietern.',
     },
   ],
   sections: [
@@ -29,13 +29,29 @@ export const datenschutz: LegalDoc = {
       ],
     },
     {
-      heading: 'Bereitstellung der Webseiten (GitHub Pages)',
+      heading: 'Bereitstellung der Webseiten und Besuchsstatistik',
       blocks: [
         {
           p: 'Die Seiten auf yezun.de werden über GitHub Pages ausgeliefert, einen Dienst der GitHub Inc. (USA). Beim Aufruf einer Seite verarbeitet GitHub technisch notwendige Daten, insbesondere deine IP-Adresse, Datum und Uhrzeit des Abrufs, die aufgerufene Adresse sowie Angaben zu Browser und Betriebssystem, und speichert sie in Server-Protokollen. Wir haben auf diese Protokolle keinen Zugriff.',
         },
         {
-          p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: Unser berechtigtes Interesse ist die sichere und zuverlässige Auslieferung der Seiten. Die Speicherdauer der Protokolle legt GitHub fest.',
+          p: 'Vorgeschaltet ist Cloudflare, ein Dienst der Cloudflare, Inc. (USA). Alle Seitenaufrufe laufen über dessen Netz. Cloudflare verarbeitet dabei dieselben Arten von Daten, um die Seiten auszuliefern und vor Angriffen zu schützen.',
+        },
+        {
+          p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: Unser berechtigtes Interesse ist die sichere und zuverlässige Auslieferung der Seiten. Die Speicherdauer der Protokolle legen GitHub und Cloudflare fest.',
+        },
+        { h3: 'Besuchsstatistik (Cloudflare Web Analytics)' },
+        {
+          p: 'Auf XOX, der Handschrift-App und Pixelpet lädt dein Browser beim Aufruf ein Skript von Cloudflare (static.cloudflareinsights.com). Es misst, wie oft die Seiten aufgerufen werden und wie schnell sie laden, und sendet die Messdaten an Cloudflare. Auf der Konto-Seite wird das Skript blockiert.',
+        },
+        {
+          p: 'Ausgewertet werden die aufgerufene Seite, die Seite, von der du kommst, Land, Gerätetyp, Browser, Betriebssystem und Ladezeiten. Bei der Übertragung erhält Cloudflare technisch bedingt auch deine IP-Adresse. Nach Angaben von Cloudflare verwendet der Dienst weder Cookies noch localStorage und erkennt einzelne Personen nicht anhand von IP-Adresse oder Browserkennung wieder. Wir sehen nur zusammengefasste Statistiken und verknüpfen sie nicht mit deinem Konto.',
+        },
+        {
+          p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: Unser berechtigtes Interesse ist es, Nutzung und Ladezeiten der Seiten zu kennen und sie zu verbessern. Du kannst dieser Verarbeitung widersprechen (Abschnitt 12) oder das Skript mit einem Inhaltsblocker in deinem Browser sperren; die Seiten funktionieren auch ohne es.',
+        },
+        {
+          p: 'Cloudflare speichert die einzelnen Messdaten nach eigenen Angaben 7 Tage lang und danach nur noch eine Stichprobe von etwa 10 %. Die Statistiken können wir bis zu sechs Monate zurück einsehen.',
         },
       ],
     },
@@ -172,7 +188,7 @@ export const datenschutz: LegalDoc = {
           ],
         },
         {
-          p: 'Während einer Anmeldung mit Google wird kurzzeitig ein technischer Vermerk im Sitzungsspeicher (sessionStorage) abgelegt. Pixelpet legt außerdem die Dateien des Spiels (ohne persönliche Daten) im Cache-Speicher deines Browsers ab, damit es auch offline funktioniert. Diese Speicherungen sind für die von dir gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Es gibt keine Analyse, kein Tracking und keine Werbung.',
+          p: 'Während einer Anmeldung mit Google wird kurzzeitig ein technischer Vermerk im Sitzungsspeicher (sessionStorage) abgelegt. Pixelpet legt außerdem die Dateien des Spiels (ohne persönliche Daten) im Cache-Speicher deines Browsers ab, damit es auch offline funktioniert. Diese Speicherungen sind für die von dir gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Die Besuchsstatistik (Abschnitt 2) legt nach Angaben von Cloudflare nichts in deinem Browser ab.',
         },
       ],
     },
@@ -189,6 +205,7 @@ export const datenschutz: LegalDoc = {
             ],
             'Resend Inc. (USA): Versand der Konto-E-Mails (Bestätigungs- und Passwort-Links, Sicherheitshinweise) im Namen von konto@yezun.de. Resend erhält dafür die Empfängeradresse und den Inhalt der E-Mail.',
             'GitHub Inc. (USA): Auslieferung der Webseiten (Abschnitt 2).',
+            'Cloudflare, Inc. (USA): Auslieferung und Schutz der Webseiten sowie Besuchsstatistik (Abschnitt 2).',
           ],
         },
         {
@@ -210,6 +227,7 @@ export const datenschutz: LegalDoc = {
             'Chatnachrichten: 24 Stunden;',
             'Links in E-Mails: 24 Stunden bzw. 1 Stunde gültig, danach innerhalb einer Stunde gelöscht;',
             'Protokolle zur Missbrauchsabwehr: ein bis zwei Tage (Tageslimit für Freundschaftsanfragen in Pixelpet: siehe Abschnitt 7);',
+            'Besuchsstatistik: einzelne Messdaten 7 Tage, danach eine Stichprobe (Abschnitt 2);',
             'Daten im Browser: bis du sie löschst; die Anmeldesitzung wird beim Abmelden entfernt.',
           ],
         },
