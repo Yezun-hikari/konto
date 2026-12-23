@@ -9,13 +9,14 @@ import {
   onAuthChange,
   ready,
   removeRecoveryEmail,
+  resendVerification,
   setRecoveryEmail,
   type AuthUser,
   type RecoveryEmailStatus,
 } from '../../../sdk/src/index.ts';
 import { announce } from '../announce.ts';
-import { section, el, errorText, field, form, linkBtn, note, panel, returnTarget, setMsg, shortUrl, takeFlash } from '../dom.ts';
-import { href, scrubParams, type Screen } from '../router.ts';
+import { section, el, errorText, field, form, linkBtn, note, panel, returnTarget, setFlash, setMsg, shortUrl, takeFlash } from '../dom.ts';
+import { href, navigate, scrubParams, type Screen } from '../router.ts';
 import { currentPasswordField, emailField, newPasswordFields, notConfigured } from './common.ts';
 
 export const kontoScreen: Screen = {
@@ -65,7 +66,9 @@ export const kontoScreen: Screen = {
       body.append(status);
 
       if (user && !user.isGuest && !google) {
-        body.append(recoveryCard(() => my === gen, (s) => fillNotice(notice, s)), passwordCard(), sessionCard());
+        const recovery = recoveryCard(() => my === gen, (s) => fillNotice(notice, s));
+        // a password change drops an address that still waits for confirmation: show the new state
+        body.append(recovery.card, passwordCard(ret, recovery.reload), sessionCard());
       } else if (user && google) {
         body.append(sessionCard());
       }
@@ -109,14 +112,14 @@ function fillNotice(box: HTMLElement, s: RecoveryEmailStatus): void {
   );
 }
 
-function recoveryCard(alive: () => boolean, onStatus: (s: RecoveryEmailStatus) => void): HTMLElement {
+function recoveryCard(alive: () => boolean, onStatus: (s: RecoveryEmailStatus) => void): { card: HTMLElement; reload: () => void } {
   const c = section('Wiederherstellungs-E-Mail');
   c.id = 'recovery';
   const state = el('p', { className: 'muted', text: 'Lädt …', attrs: { role: 'status' } });
   const content = el('div', { className: 'stack' });
   const flash = el('p', { className: 'msg ok', attrs: { role: 'status' } });
   c.append(
-    note('Nur mit einer bestätigten E-Mail-Adresse kannst du ein vergessenes Passwort zurücksetzen. Sie wird nur dafür verwendet und ist für niemanden sichtbar.'),
+    note('Nur mit einer bestätigten E-Mail-Adresse kannst du ein vergessenes Passwort zurücksetzen. Sie wird nur dafür und für Sicherheitshinweise verwendet und ist für niemanden sichtbar.'),
     state,
     flash,
     content,
@@ -154,8 +157,13 @@ function recoveryCard(alive: () => boolean, onStatus: (s: RecoveryEmailStatus) =
           text: s.verified ? 'bestätigt' : 'noch nicht bestätigt',
         }),
       );
-      if (!s.verified) {
-        content.append(note('Öffne den Bestätigungslink aus der E-Mail. Keine E-Mail bekommen? Prüfe den Spam-Ordner oder trage die Adresse unten erneut ein.'));
+      if (s.pendingEmail) {
+        content.append(
+          el('p', {}, 'Neue Adresse ', el('strong', { text: s.pendingEmail }), ' wartet auf Bestätigung. Bis dahin gilt die bisherige weiter.'),
+        );
+      }
+      if (s.pendingEmail || !s.verified) {
+        content.append(note('Öffne den Bestätigungslink aus der E-Mail. Keine E-Mail bekommen? Prüfe den Spam-Ordner oder lass dir den Link erneut senden.'), resendButton());
       }
     }
 
@@ -176,20 +184,36 @@ function recoveryCard(alive: () => boolean, onStatus: (s: RecoveryEmailStatus) =
     }
   }
   void load();
-  return c;
+  return { card: c, reload: () => void load() };
 }
 
-function passwordCard(): HTMLElement {
+function passwordCard(ret: string | null, onChanged: () => void): HTMLElement {
   return section(
     'Passwort ändern',
     form([currentPasswordField(), ...newPasswordFields('Neues Passwort')], 'Passwort ändern', async (f, formEl) => {
       if (f.p !== f.p2) throw new AuthFailure('Die Passwörter stimmen nicht überein.');
       await changePassword(f.old, f.p);
+      if (!currentUser()) {
+        setFlash('Passwort geändert. Bitte melde dich mit dem neuen Passwort wieder an.', 'ok');
+        announce('Passwort geändert. Bitte melde dich wieder an.');
+        navigate('konto', { return: ret }, true);
+        return;
+      }
       formEl.reset();
+      onChanged();
       announce('Passwort geändert. Andere Geräte wurden abgemeldet.');
       return 'Passwort geändert. Andere Geräte wurden abgemeldet.';
     }),
   );
+}
+
+/** Sends the confirmation link again to the address that waits for confirmation. */
+function resendButton(): HTMLElement {
+  return form([], 'Link erneut senden', async () => {
+    await resendVerification();
+    announce('Link erneut gesendet.');
+    return 'Link erneut gesendet. Er kann ein paar Minuten brauchen.';
+  });
 }
 
 /** New recovery address + current password; sends a confirmation link. */

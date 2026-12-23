@@ -26,6 +26,12 @@ describe('password rules', () => {
     expect(() => checkPassword('12345678')).not.toThrow();
     expect(() => checkPassword('x'.repeat(72))).not.toThrow();
   });
+  it('counts the maximum in UTF-8 bytes (bcrypt), the minimum in characters', () => {
+    expect(() => checkPassword('ä'.repeat(36))).not.toThrow();
+    expect(() => checkPassword('ä'.repeat(37))).toThrow('Passwort zu lang (Umlaute und Emojis zählen mehrfach).');
+    expect(() => checkPassword('😀'.repeat(19))).toThrow('Passwort zu lang');
+    expect(() => checkPassword('ä'.repeat(7))).toThrow('Passwort: mindestens 8 Zeichen.');
+  });
 });
 
 describe('recovery email rules', () => {

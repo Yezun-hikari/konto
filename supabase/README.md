@@ -30,6 +30,26 @@ bestehenden Migrationen als bereits angewendet erkennt). Neu hinzugekommen:
 - Migration `20261110060000_konto_email_verified.sql`: Ein Konto ist erst nach Bestätigung der E-Mail-Adresse
   nutzbar (`recovery-email-verify` setzt `email_verified`), Handschrift-RLS verlangt ein bestätigtes Konto
 
+- Migrationen `20261222000000_konto_pending_email.sql`, `20261222010000_konto_password_attempts.sql`,
+  `20261222020000_konto_auth_guards.sql`: siehe „Kontosicherheit (2026-12-22)“
+
+### Kontosicherheit (2026-12-22): Reihenfolge beim Einspielen
+
+1. **Zuerst die drei Migrationen**, dann sofort die Functions. Der Workflow macht das in dieser Reihenfolge. Die alten
+   Functions laufen gegen das neue Schema weiter; nur „Link erneut senden“ für eine geänderte Adresse antwortet bis zum
+   Function-Deploy mit `nothing_pending`.
+2. **Nie umgekehrt:** Die neuen Functions brauchen die neuen RPCs. Gegen das alte Schema schlagen Passwortänderung,
+   Adresse eintragen oder entfernen und Konto löschen mit `internal` fehl.
+3. Ältere SDK-Versionen funktionieren weiter.
+4. Die Dashboard-Einstellung **Require current password when changing password** (Abschnitt 2) ist davon unabhängig.
+
+Später aufräumen: `konto_password_check_allowed` und `konto_note_password_failure` werden nur noch von den alten
+Functions gebraucht und können in einer späteren Migration entfallen.
+
+Offener Vorschlag: Nie bestätigte Passwort-Konten belegen ihren Benutzernamen dauerhaft. Ein Cron-Job könnte sie nach
+z. B. 30 Tagen ohne aktive Sitzung löschen (`email_verified = false`, nicht `legacy`). Das löscht Konten und ist
+deshalb nicht eingebaut.
+
 **Ab jetzt deployt nur noch dieses Repo nach Supabase.** Im Repo `xox` müssen `supabase/` und
 `.github/workflows/supabase.yml` / `keepalive.yml` entfernt werden (sonst überschreiben sich zwei Repos
 gegenseitig die Functions, und `db push` aus xox würde die neuen Migrationen als "remote only" bemängeln).
@@ -45,7 +65,7 @@ Die GitHub-Secrets/-Variablen aus Abschnitt 7 werden im Repo `konto` angelegt.
 ## 1. Supabase-Projekt anlegen
 
 1. Auf <https://supabase.com> mit GitHub anmelden.
-2. **New project** → Name z. B. `yezun-games` (ein Projekt für alle Minispiele), Region **Central EU (Frankfurt)**.
+2. **New project** → Name z. B. `yezun-games` (ein Projekt für alle Minispiele), Region **West EU (Ireland)** (`eu-west-1`; steht so in der Datenschutzerklärung, `app/src/legal/operator.ts`).
 3. Ein starkes **Database Password** erzeugen lassen und in deinem Passwort-Manager speichern
    (wird in Schritt 5 und 6 gebraucht).
 4. Warten, bis das Projekt bereit ist.
@@ -66,6 +86,7 @@ Entwicklung**. Im gehosteten Projekt musst du sie selbst setzen:
 | Authentication → Sign In / Providers → **Email** | **Confirm email** | **aus** |
 | Authentication → Sign In / Providers → **Email** | Secure email change | aus |
 | Authentication → Sign In / Providers → **Email** | **Secure password change** | **aus** (siehe unten) |
+| Authentication → Sign In / Providers → **Email** | **Require current password when changing password** | **an** (siehe unten) |
 | Authentication → Sign In / Providers → **Email** | **Minimum password length** | **8** |
 | Authentication → URL Configuration | Site URL | `https://yezun.de/konto/` |
 | Authentication → URL Configuration | Redirect URLs | `https://yezun.de/konto/`, `http://localhost:5173/konto/`, `https://yezun.de/xox/`, `http://localhost:5173/xox/` |
@@ -77,9 +98,29 @@ Sitzung, die älter als 24 Stunden ist, einen Reauthentifizierungs-Code per E-Ma
 Gast-Upgrade (`register()` setzt bei einer meist älteren Gast-Sitzung E-Mail + Passwort per `updateUser`; ein Gast
 hat keine Adresse für den Code) – und die künstlichen `.invalid`-Adressen können ohnehin keinen Code empfangen.
 Die Konto-Seite ändert Passwörter über die Edge Function `password-change` (aktuelles Passwort serverseitig
-geprüft). **Restrisiko:** Ein gestohlenes Access-Token kann das Passwort weiterhin direkt bei GoTrue
-(`PUT /auth/v1/user`) ändern. Ob man das Gast-Upgrade dafür umbaut und die Einstellung anschaltet, ist eine
-eigene, manuelle Entscheidung.
+geprüft).
+
+**Require current password when changing password** muss dagegen **an** sein. Sonst kann ein gestohlenes
+Access-Token das Passwort direkt bei GoTrue (`PUT /auth/v1/user`) ändern und danach auch die
+Wiederherstellungs-Adresse austauschen. Mit der Einstellung verlangt GoTrue dort das aktuelle Passwort. Das
+Gast-Upgrade (`register()`) und der Passwort-Reset gehen weiter, weil ein Gast noch kein Passwort hat und der Reset
+über die Admin-API läuft. So schaltest du sie ein:
+
+1. Supabase-Dashboard → Projekt `yezun-games` → **Authentication → Sign In / Providers → Email**.
+2. **Require current password when changing password** einschalten (die Beschriftung kann leicht abweichen), **Save**.
+   **Secure password change** bleibt aus.
+3. Testen: auf der Konto-Seite einmal das Passwort ändern und ein neues Konto registrieren.
+
+Die Einstellung funktioniert mit der alten und der neuen Fassung von `password-change`. In `config.toml` gibt es dafür
+(Stand CLI 3.0.0) keinen Schlüssel, der lokale Stack läuft also ohne sie.
+
+**Leaked password protection** (gleiche Seite, optional): lehnt Passwörter ab, die in bekannten Datenlecks stehen
+(Abgleich mit HaveIBeenPwned). Der Security Advisor meldet, dass der Schutz aus ist. Je nach Tarif ist er nicht
+verfügbar. Ein abgelehntes Passwort meldet die Konto-Seite als `weak_password`.
+
+**Restrisiko:** Ein gestohlenes Access-Token bleibt bis zu 1 Stunde (`jwt_expiry`) gültig und kann in dieser Zeit die
+Daten des Kontos lesen und ändern. Dauerhaften Zugang verhindern die Einstellung oben und die Trigger
+`konto_guard_password` und `konto_guard_identity` (siehe „Google-Anmeldung“).
 
 ### Härtung (Pflicht, einmalig)
 
@@ -139,6 +180,12 @@ Was die Datenbank daraus macht:
 - `auth.users.email` darf nur bei Google-Konten eine echte Adresse sein (Trigger `enforce_synthetic_email`:
   `providers` enthält `google`, `provider = 'google'` oder es gibt eine `google`-Zeile in `auth.identities`). Eine
   künstliche Adresse wird nie durch eine echte ersetzt (sonst ginge die Anmeldung per Benutzername verloren).
+- Konten mit echter Adresse (Google) können kein Passwort bekommen (Trigger `konto_guard_password` auf `auth.users`).
+- Nur ein Gast kann Google verknüpfen. Bei registrierten Konten lehnt der Trigger `konto_guard_identity` auf
+  `auth.identities` jede weitere Identität ab (GoTrue meldet „Error creating identity“). Sonst könnte ein gestohlenes
+  Token ein fremdes Google-Konto als dauerhaften Zugang eintragen. Soll es später eine Funktion „Google mit
+  bestehendem Konto verknüpfen“ geben, muss dieser Trigger angepasst werden. Abschalten im Notfall:
+  `drop trigger konto_guard_identity on auth.identities;` bzw. `drop trigger konto_guard_password on auth.users;`
 - Benutzernamen stehen für alle Konten in `konto_usernames` (kein Client-Zugriff) und im JWT unter
   `app_metadata.username`. Google-Konten wählen ihn einmal über `set-username` (409 `username_taken`, max.
   10 Versuche pro 15 Minuten). Ein Name ist kontoübergreifend eindeutig: Registriert jemand per Passwort einen
@@ -177,7 +224,24 @@ Ablauf und Regeln:
 - Links: `https://yezun.de/konto/#/verify-email?token=…` (24 h) bzw. `#/reset?token=…` (1 h). Token = 32 Zufallsbytes
   (base64url), gespeichert nur als sha256, einmalig verwendbar; ein neuer Link macht ältere ungültig, eine neue oder
   entfernte Adresse macht alle offenen Links ungültig.
-- Rate-Limits (gezählt in `konto_tokens`): max. 5 Bestätigungsmails und max. 3 Reset-Mails pro Konto und Stunde.
+- **Adresse ändern:** Eine bestätigte Adresse gilt weiter, bis die neue bestätigt ist (Spalte `pending_email`). Erst
+  dann wird sie ersetzt, und offene Reset-Links an die alte Adresse werden ungültig. `konto_recovery_email_status()`
+  liefert die offene Adresse maskiert als `pending_email`. Eine Passwortänderung oder ein Reset verwirft die offene
+  Adresse und alle offenen Links (`konto_password_changed`), damit ein Eindringling sie nicht nachträglich bestätigt.
+- Rate-Limits (gezählt in `konto_tokens` und, je Mailart getrennt, in `konto_mail_log`):
+  - Bestätigungsmails: 5 pro Konto und Stunde, 3 pro Adresse und Tag, 200 pro Tag insgesamt.
+  - Reset-Mails: 3 pro Konto und Stunde, pro Adresse 6 in 24 Stunden und danach eine alle 2 Stunden, 300 pro Tag
+    insgesamt. Ein festes Tagesmaximum pro Adresse könnte ein Fremder in Minuten aufbrauchen und den Besitzer für den
+    Rest des Tages aussperren. So wartet der Besitzer höchstens 2 Stunden.
+  - Hinweis-Mails: 10 pro Adresse und Tag.
+  - Der Resend-Tarif muss diese Mengen hergeben, sonst greift dessen Limit zuerst.
+- **Hinweis-Mails** ohne Token-Link gehen an die bestätigte Adresse, wenn eine neue Adresse angefordert, die Adresse
+  entfernt oder das Passwort geändert bzw. zurückgesetzt wurde. Sie laufen im Hintergrund; ein Fehler dabei
+  blockiert nichts.
+- **Falsche Passwörter:** höchstens 5 in 15 Minuten pro Konto. Der Versuch wird vor der Prüfung reserviert
+  (`konto_password_check_begin`), parallele Anfragen umgehen das Limit also nicht. Ein richtiges Passwort oder ein Reset
+  setzt den Zähler zurück. Ist Supabase Auth nicht erreichbar, kommt 503 `auth_unavailable`, und es wird nichts gezählt.
+- Passwörter: mindestens 8 Zeichen, höchstens 72 **Bytes** in UTF-8 (Umlaute zählen doppelt, Emojis meist vierfach).
 - `password-reset-request` antwortet immer gleich (`{ status: 'ok' }`), auch zeitlich: Suche und Versand laufen
   nach der Antwort (`EdgeRuntime.waitUntil`). Mails gehen nur an **bestätigte** Adressen.
 - Nach erfolgreichem Reset werden **alle Sitzungen** des Kontos beendet (`auth.sessions` gelöscht, damit sind alle
@@ -229,10 +293,10 @@ Kontrolle im Dashboard unter **Table Editor**: bei jeder Tabelle steht "RLS enab
 npx supabase functions deploy --project-ref <reference-id>
 ```
 
-Danach sind unter **Edge Functions** fünfzehn Funktionen sichtbar:
+Danach sind unter **Edge Functions** siebzehn Funktionen sichtbar:
 `set-nickname`, `matchmake`, `move`, `resign`, `claim-timeout`, `delete-account`, `bot-game`, `bot-move`, `chat-send`
-(xox) und `recovery-email-set`, `recovery-email-remove`, `password-change`, `recovery-email-verify`, `password-reset-request`,
-`password-reset-confirm` (Konto). Bei den letzten drei steht "Verify JWT" auf **aus** (aus `config.toml`, gewollt:
+(xox), `tamagotchi-profile` (Pixelpet) und `set-username`, `recovery-email-set`, `recovery-email-remove`, `password-change`,
+`recovery-email-verify`, `password-reset-request`, `password-reset-confirm` (Konto). Bei den letzten drei steht "Verify JWT" auf **aus** (aus `config.toml`, gewollt:
 sie werden ohne Login aus Mail-Links aufgerufen und prüfen ihr Token selbst).
 
 ## 7. GitHub einrichten (automatisches Deployment)
@@ -243,7 +307,7 @@ Im GitHub-Repo → **Settings → Secrets and variables → Actions**.
 
 | Name | Wert | woher |
 |---|---|---|
-| `SUPABASE_ACCESS_TOKEN` | persönlicher Token | supabase.com → Account → **Access Tokens** → Generate new token |
+| `SUPABASE_ACCESS_TOKEN` | persönlicher Token | supabase.com → Account → **Access Tokens** → Generate new token. Bei einem Token mit eingeschränkten Rechten nötig: **Connection Pooling: Read** (sonst scheitert `db push` mit einer IPv6-Meldung), **Project Settings: Read**, **Edge Functions: Read-write** |
 | `SUPABASE_DB_PASSWORD` | Datenbank-Passwort | aus Schritt 1.3 |
 
 **Variables** (Tab "Variables", öffentlich sichtbar – nur öffentliche Werte!):
@@ -305,7 +369,8 @@ Funktioniert nur im Entwicklungsmodus, nicht auf der veröffentlichten Seite.
 
 - `migrations/` – Datenbankschema, RLS, SQL-Funktionen `finish_match`, `matchmake`, `ping`,
   `purge_stale_guests`, `send_match_message`, `konto_*`, Trigger `enforce_synthetic_email`,
-  `konto_account_meta`, `konto_username_store` (auf `auth.users`)
+  `konto_account_meta`, `konto_username_store`, `konto_guard_password` (auf `auth.users`), `konto_guard_identity`
+  (auf `auth.identities`)
 - `functions/<name>/index.ts` – die Edge Functions
 - `functions/_shared/` – reiner TS-Code ohne Deno-APIs (`rules.ts`, `profanity.ts`, `bot.ts`, `konto.ts`), mit
   vitest-Tests (`*.test.ts`)

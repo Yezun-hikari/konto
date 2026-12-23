@@ -28,7 +28,7 @@ currentUser();                    // { id, username | null, isGuest, provider, n
 onAuthChange((u) => ...);         // sofort + bei jedem An-/Abmelden; gibt unsubscribe zurück
 await register('name', 'pw', 'ich@example.org'); // E-Mail Pflicht; Gast wird in-place aufgewertet (gleiche user id),
                                   // danach refreshSession() + Bestätigungslink; Ergebnis: status 'unverified'
-await login('name', 'pw');        // wechselt das Konto; der vorherige Gast wird gelöscht
+await login('name', 'pw');        // wechselt das Konto; der vorherige Gast wird gelöscht (wartet höchstens 3 s darauf)
 await logout();                   // nur dieses Gerät
 await changePassword('alt', 'neu'); // serverseitig geprüft; meldet alle anderen Geräte ab
 await deleteAccount('pw');        // Passwort-Konten: Passwort; Gäste: nichts
@@ -46,9 +46,9 @@ loginUrl();                       // https://yezun.de/konto/#/login?return=<aktu
 accountUrl('https://yezun.de/xox/'); // https://yezun.de/konto/#/konto?return=…
 safeReturnUrl(raw, location.origin); // string | null – nur https://yezun.de/… bzw. gleicher Origin
 
-await setRecoveryEmail('pw', 'ich@example.org'); // speichert unbestätigt + schickt Bestätigungslink
+await setRecoveryEmail('pw', 'ich@example.org'); // schickt Bestätigungslink; eine schon bestätigte Adresse gilt bis dahin weiter
 await removeRecoveryEmail('pw');
-await getRecoveryEmailStatus();   // { email: 'ic***@example.org' | null, verified }
+await getRecoveryEmailStatus();   // { email: 'ic***@example.org' | null, verified, pendingEmail: 'ne***@…' | null }
 await requestPasswordReset('name');            // antwortet immer gleich (keine Enumeration)
 const { username } = await confirmPasswordReset(token, 'neu'); // danach login(username, 'neu') möglich
 await verifyRecoveryEmail(token);
@@ -76,9 +76,14 @@ liegt dafür kurz in `sessionStorage`. Ein fehlgeschlagener Link (`identity_alre
 Redirect sichtbar; dann startet `handleOAuthReturn()` die normale Google-Anmeldung (zweiter Redirect).
 
 Jeder Fehler ist ein `AuthFailure` mit deutscher, anzeigbarer `message` (bei Bedarf `code`, z. B.
-`'reauth_required'`, `'username_taken'`; bei `register()` `accountCreated = true`, wenn nur das Speichern der E-Mail scheiterte). Bei Edge-Function-Fehlern wird die
-deutsche `message` des Servers bevorzugt, sonst der `error`-Code übersetzt. Ein fehlgeschlagener Login sagt immer
-„Benutzername oder Passwort falsch.“.
+`'reauth_required'`, `'username_taken'`; bei `register()` `accountCreated = true`, wenn nur das Speichern oder Senden der E-Mail scheiterte). Bei Edge-Function-Fehlern wird die
+deutsche `message` des Servers bevorzugt, sonst der `error`-Code übersetzt. Falsche Zugangsdaten melden
+beim Login immer „Benutzername oder Passwort falsch.“.
+
+**Vorübergehende Fehler kosten keine Sitzung:** Ist das gespeicherte Token abgelaufen und lässt es sich gerade nicht
+erneuern (offline, 5xx, 429), werfen `ensureSession()`, `register()`, `login()` und `signInWithGoogle()` einen
+`AuthFailure` („Keine Verbindung zum Server.“), statt die Sitzung zu überschreiben. `currentUser()` ist solange `null`;
+später erneut versuchen.
 
 Backend: `recovery-email-set|remove|verify`, `password-reset-request|confirm`, `delete-account` (Edge Functions),
 `konto_recovery_email_status()` (RPC). Siehe `supabase/` und `CONTRACT.md`.
@@ -99,7 +104,8 @@ Ein zweiter Aufruf mit anderen Werten nach der ersten Nutzung wirft.
 
 ## Regeln
 
-- Benutzername `^[a-z0-9_]{3,20}$` (Eingabe wird kleingeschrieben), Passwort 8–72 Zeichen, E-Mail bei der Registrierung Pflicht.
+- Benutzername `^[a-z0-9_]{3,20}$` (Eingabe wird kleingeschrieben), Passwort mindestens 8 Zeichen,
+  höchstens 72 Bytes (UTF-8: Umlaute und Emojis zählen mehrfach), E-Mail bei der Registrierung Pflicht.
 - Der Benutzername wird zur künstlichen Adresse `<name>@users.yezun-games.invalid` (RFC 2606, nie zustellbar).
   Die echte Wiederherstellungs-E-Mail liegt **nicht** in `auth.users`, sondern serverseitig in
   `konto_recovery_emails` (kein Client-Zugriff).

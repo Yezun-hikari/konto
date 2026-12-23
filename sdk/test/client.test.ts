@@ -89,6 +89,7 @@ describe('configuration', () => {
     expect(createClient).toHaveBeenCalledTimes(1);
     expect(createClient).toHaveBeenCalledWith('https://p.supabase.co', 'anon', {
       auth: { storageKey: 'yezun-games-auth', flowType: 'pkce', detectSessionInUrl: true },
+      global: { fetch: expect.any(Function) },
     });
     expect(sdk.currentUser()).toEqual({
       id: 'u1', username: 'alice', isGuest: false, provider: 'password', needsUsername: false, emailVerified: true, status: 'active',
@@ -100,12 +101,13 @@ describe('configuration', () => {
     let sdk = await load(null, false);
     sdk.configure({ url: 'https://p.supabase.co', anonKey: 'anon', devAuthSlot: true });
     sdk.getClient();
-    expect(createClient).toHaveBeenLastCalledWith('https://p.supabase.co', 'anon', { auth: { storageKey: 'yezun-games-auth-2', flowType: 'pkce', detectSessionInUrl: true } });
+    expect(createClient).toHaveBeenLastCalledWith('https://p.supabase.co', 'anon', { auth: { storageKey: 'yezun-games-auth-2', flowType: 'pkce', detectSessionInUrl: true }, global: { fetch: expect.any(Function) } });
     sdk = await load(null, false);
     sdk.configure({ url: 'https://p.supabase.co', anonKey: 'anon', devAuthSlot: false });
     sdk.getClient();
     expect(createClient).toHaveBeenLastCalledWith('https://p.supabase.co', 'anon', {
       auth: { storageKey: 'yezun-games-auth', flowType: 'pkce', detectSessionInUrl: true },
+      global: { fetch: expect.any(Function) },
     });
   });
 
@@ -184,7 +186,13 @@ describe('login / register (unchanged xox behaviour)', () => {
     expect(err).toBeInstanceOf(sdk.AuthFailure);
     expect(err.accountCreated).toBe(true);
     expect(err.message).toBe(
-      'Konto erstellt, aber die E-Mail-Adresse konnte nicht gespeichert werden: Die E-Mail konnte nicht gesendet werden. Bitte später erneut. Bitte unter Konto erneut eintragen.',
+      'Konto erstellt, aber der Bestätigungslink konnte nicht gesendet werden. Bitte später unter Konto erneut senden.',
+    );
+    fake.session = null;
+    fake.auth.signUp.mockResolvedValueOnce({ data: { session: registered }, error: null });
+    fake.functions.invoke.mockResolvedValueOnce({ data: null, error: httpError({ error: 'mail_unavailable' }, 503) });
+    await expect(sdk.register('bob', 'password1', 'bob@example.org')).rejects.toThrow(
+      'Konto erstellt, aber die E-Mail-Adresse konnte nicht gespeichert werden: Der E-Mail-Versand ist derzeit nicht eingerichtet.',
     );
     expect(sdk.currentUser()?.username).toBe('alice'); // still signed in
     expect(fake.auth.signOut).not.toHaveBeenCalled();
@@ -209,7 +217,7 @@ describe('login / register (unchanged xox behaviour)', () => {
   it('signs up without a session and maps taken names', async () => {
     const sdk = await load(null);
     fake.auth.signUp.mockResolvedValueOnce({ data: {}, error: { name: 'AuthApiError', status: 422, code: 'user_already_exists' } });
-    await expect(sdk.register('bob', 'password1', 'b@example.org')).rejects.toThrow('Dieser Benutzername ist bereits vergeben.');
+    await expect(sdk.register('bob', 'password1', 'b@example.org')).rejects.toMatchObject({ message: 'Dieser Benutzername ist schon vergeben.', code: 'username_taken' });
     fake.auth.signUp.mockImplementationOnce(async () => ({ data: { session: registered }, error: null }));
     await sdk.register('bob', 'password1', 'b@example.org');
     expect(fake.auth.signUp).toHaveBeenLastCalledWith({ email: 'bob@users.yezun-games.invalid', password: 'password1' });
@@ -295,14 +303,14 @@ describe('recovery email / password reset', () => {
   it('getRecoveryEmailStatus reads the RPC and normalizes the row', async () => {
     const sdk = await load(registered);
     fake.rpc.mockResolvedValueOnce({ data: [{ email: 'ma***@example.org', verified: true }], error: null });
-    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: 'ma***@example.org', verified: true });
+    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: 'ma***@example.org', verified: true, pendingEmail: null });
     expect(fake.rpc).toHaveBeenLastCalledWith('konto_recovery_email_status');
     fake.rpc.mockResolvedValueOnce({ data: { email: 'ma***@example.org', verified: false }, error: null });
-    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: 'ma***@example.org', verified: false });
+    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: 'ma***@example.org', verified: false, pendingEmail: null });
     fake.rpc.mockResolvedValueOnce({ data: [], error: null });
-    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: null, verified: false });
+    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: null, verified: false, pendingEmail: null });
     fake.rpc.mockResolvedValueOnce({ data: null, error: null });
-    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: null, verified: false });
+    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: null, verified: false, pendingEmail: null });
     fake.rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'permission denied' } });
     await expect(sdk.getRecoveryEmailStatus()).rejects.toThrow('Status konnte nicht geladen werden.');
     fake.rpc.mockResolvedValueOnce({ data: null, error: { code: '', message: 'TypeError: fetch failed' } });
@@ -347,7 +355,7 @@ describe('recovery email / password reset', () => {
     const sdk = await load(null);
     await sdk.verifyRecoveryEmail(' tok ');
     expect(fake.functions.invoke).toHaveBeenLastCalledWith('recovery-email-verify', { body: { token: 'tok' } });
-    fake.functions.invoke.mockResolvedValueOnce({ data: null, error: httpError({ error: 'token_expired' }) });
+    fake.functions.invoke.mockResolvedValueOnce({ data: null, error: httpError({ error: 'invalid_token' }) });
     await expect(sdk.verifyRecoveryEmail('tok')).rejects.toThrow('Der Link ist ungültig oder abgelaufen.');
   });
 });
@@ -569,7 +577,7 @@ describe('deleteAccount (Google)', () => {
     const sdk = await load(googleUser('carol'));
     await sdk.reauthWithGoogle();
     expect(fake.auth.signInWithOAuth).toHaveBeenCalledWith({ provider: 'google', options: { redirectTo: 'https://yezun.de/konto/' } });
-    expect(JSON.parse(m.get('yezun-games-auth-oauth')!)).toMatchObject({ mode: 'reauth' });
+    expect(JSON.parse(m.get('yezun-games-auth-oauth')!)).toMatchObject({ mode: 'reauth', userId: 'u2' });
     const pw = await load(registered);
     await expect(pw.reauthWithGoogle()).rejects.toThrow('Nur für Google-Konten möglich.');
   });
@@ -636,5 +644,152 @@ describe('email verification status', () => {
     const sdk = await load(pw({ email_verified: false }));
     fake.auth.refreshSession.mockImplementationOnce(async () => ({ data: { session: pw({ email_verified: true }) }, error: null }));
     expect(await sdk.refreshUser()).toMatchObject({ status: 'active' });
+  });
+});
+
+describe('temporary failures never cost the session', () => {
+  const offline = { name: 'AuthRetryableFetchError', status: 503, message: 'x' };
+  /** An expired session is stored, but refreshing it fails: supabase-js reports session null plus the error. */
+  const stuck = (error: unknown) => fake.auth.getSession.mockResolvedValue({ data: { session: null }, error } as never);
+
+  it('does not replace a stored session that cannot be refreshed right now', async () => {
+    const sdk = await load(null);
+    stuck(offline);
+    await expect(sdk.ensureSession()).rejects.toThrow('Keine Verbindung zum Server.');
+    await expect(sdk.register('bob', 'password1', 'b@example.org')).rejects.toThrow('Keine Verbindung zum Server.');
+    await expect(sdk.login('alice', 'password1')).rejects.toThrow('Keine Verbindung zum Server.');
+    await expect(sdk.signInWithGoogle()).rejects.toThrow('Keine Verbindung zum Server.');
+    for (const fn of ['signInAnonymously', 'signUp', 'signInWithPassword', 'signInWithOAuth']) expect(fake.auth[fn]).not.toHaveBeenCalled();
+  });
+
+  it('starts a new guest when the session is really gone', async () => {
+    const sdk = await load(null);
+    stuck({ name: 'AuthApiError', status: 400, code: 'refresh_token_not_found' });
+    fake.auth.signInAnonymously.mockResolvedValueOnce({ data: { session: guest }, error: null });
+    expect(await sdk.ensureSession()).toMatchObject({ id: 'g1', isGuest: true });
+  });
+
+  it.each([
+    [{ name: 'AuthApiError', status: 429 }, false],
+    [{ name: 'AuthApiError', status: 408 }, false],
+    [{ name: 'AuthApiError', status: 401 }, false],
+    [offline, false],
+    [{ name: 'AuthApiError', status: 403, code: 'user_not_found' }, true],
+    [{ name: 'AuthSessionMissingError', status: 400 }, true],
+  ])('dropDeadSession: %o → signs out: %s', async (error, out) => {
+    const sdk = await load(null);
+    fake.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error } as never);
+    await sdk.dropDeadSession();
+    expect(fake.auth.signOut).toHaveBeenCalledTimes(out ? 1 : 0);
+  });
+
+  it('passes a rate-limited token refresh on as temporary failure, everything else unchanged', async () => {
+    await load(null);
+    const { fetch: f } = (createClient.mock.lastCall![2] as { global: { fetch: typeof fetch } }).global;
+    vi.stubGlobal('fetch', async () => new Response('{"msg":"rl"}', { status: 429, headers: { 'Retry-After': '7' } }));
+    const res = await f('https://p.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST' });
+    expect([res.status, res.headers.get('Retry-After'), await res.json()]).toEqual([503, '7', { msg: 'rl' }]);
+    expect((await f('https://p.supabase.co/auth/v1/token?grant_type=password')).status).toBe(429);
+    expect((await f(new URL('https://p.supabase.co/functions/v1/password-change'))).status).toBe(429);
+  });
+
+  it('keeps a guest through a rate-limited refresh with the real supabase-js client', async () => {
+    const { createClient: real } = await vi.importActual<typeof import('@supabase/supabase-js')>('@supabase/supabase-js');
+    await load(null);
+    const opts = createClient.mock.lastCall![2] as { global: { fetch: typeof fetch } };
+    const store = new Map([['k', JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', expires_at: 1, user: guest.user })]]);
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    // limited once, then the library's own retry succeeds
+    const fresh = { ...guest, access_token: 'a.b.d', refresh_token: 'r2', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600 };
+    let calls = 0;
+    vi.stubGlobal('fetch', async () => (calls++ ? Response.json(fresh) : Response.json({ msg: 'rl' }, { status: 429 })));
+    const c = real('https://p.supabase.co', 'anon', { ...opts, auth: { storage, storageKey: 'k', autoRefreshToken: true, detectSessionInUrl: false } });
+    expect((await c.auth.getSession()).data.session?.user.id).toBe('g1');
+    c.auth.stopAutoRefresh();
+    expect(calls).toBe(2);
+  });
+});
+
+describe('sign-in details', () => {
+  it('login does not report other errors as wrong password', async () => {
+    const sdk = await load(null);
+    const answer = (error: unknown) => fake.auth.signInWithPassword.mockResolvedValueOnce({ data: {}, error });
+    answer({ name: 'AuthApiError', status: 400, code: 'email_not_confirmed' });
+    await expect(sdk.login('alice', 'password1')).rejects.toThrow('Anmeldung fehlgeschlagen. Bitte später erneut versuchen.');
+    answer({ name: 'AuthApiError', status: 400 });
+    await expect(sdk.login('alice', 'password1')).rejects.toThrow('Benutzername oder Passwort falsch.');
+  });
+
+  it('login waits for the deletion of the guest, but not forever', async () => {
+    const sdk = await load(guest);
+    fake.auth.signInWithPassword.mockResolvedValue({ data: { session: registered }, error: null });
+    let finish = () => {};
+    fake.functions.invoke.mockImplementationOnce(() => new Promise((r) => (finish = () => r({ data: {}, error: null }))));
+    let done = false;
+    const p = sdk.login('alice', 'password1').then(() => (done = true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(done).toBe(false);
+    finish();
+    await p;
+    vi.useFakeTimers();
+    try {
+      fake.functions.invoke.mockImplementationOnce(() => new Promise(() => {}));
+      const hanging = sdk.login('alice', 'password1');
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await hanging).toMatchObject({ username: 'alice' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('checks the session when a function answers 401', async () => {
+    const sdk = await load(registered);
+    fake.functions.invoke.mockResolvedValue({ data: null, error: httpError({ error: 'unauthorized' }, 401) });
+    fake.auth.getUser.mockClear();
+    await expect(sdk.deleteAccount('pw')).rejects.toThrow('Sitzung abgelaufen. Bitte erneut anmelden.');
+    expect(fake.auth.getUser).toHaveBeenCalledTimes(1);
+    expect(fake.auth.signOut).not.toHaveBeenCalled(); // the session is alive according to getUser
+    fake.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { name: 'AuthSessionMissingError', status: 400 } } as never);
+    await expect(sdk.changePassword('pw', 'password2')).rejects.toThrow('Sitzung abgelaufen. Bitte erneut anmelden.');
+    expect(fake.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('changePassword notices that the server ended this session as well', async () => {
+    const sdk = await load(registered);
+    fake.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { name: 'AuthSessionMissingError', status: 400 } } as never);
+    await sdk.changePassword('oldpassword', 'password2');
+    expect(fake.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+  });
+
+  it('setUsername reports a failed refresh and recovers on the next try', async () => {
+    const sdk = await load(googleUser());
+    fake.auth.refreshSession.mockResolvedValueOnce({ data: { session: null }, error: { name: 'AuthRetryableFetchError', status: 503 } } as never);
+    await expect(sdk.setUsername('carol')).rejects.toThrow('Keine Verbindung zum Server.');
+    fake.functions.invoke.mockResolvedValue({ data: null, error: httpError({ error: 'username_already_set' }, 409) });
+    fake.auth.refreshSession.mockResolvedValue({ data: { session: googleUser('carol') }, error: null });
+    expect(await sdk.setUsername('carol')).toMatchObject({ username: 'carol' });
+  });
+
+  it('setUsername keeps the error when another name was saved', async () => {
+    const sdk = await load(googleUser());
+    fake.functions.invoke.mockResolvedValue({ data: null, error: httpError({ error: 'username_already_set' }, 409) });
+    fake.auth.refreshSession.mockResolvedValue({ data: { session: googleUser('carol') }, error: null });
+    await expect(sdk.setUsername('other')).rejects.toThrow('bereits ein Benutzername');
+  });
+
+  it.each([['u2', 'signed_in'], ['someone-else', 'error']])('reauth expected for %s → %s', async (userId, status) => {
+    const m = new Map([['yezun-games-auth-oauth', JSON.stringify({ at: Date.now(), mode: 'reauth', userId })]]);
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => m.get(k) ?? null, setItem: () => {}, removeItem: (k: string) => void m.delete(k) });
+    vi.stubGlobal('location', new URL('https://yezun.de/konto/?code=abc'));
+    const sdk = await load(googleUser('carol'));
+    expect(await sdk.handleOAuthReturn()).toMatchObject({ status });
+  });
+
+  it('getRecoveryEmailStatus reports a pending new address (null from an older backend)', async () => {
+    const sdk = await load(registered);
+    fake.rpc.mockResolvedValueOnce({ data: [{ email: 'a***@example.org', verified: true, pending_email: 'b***@example.org' }], error: null } as never);
+    expect(await sdk.getRecoveryEmailStatus()).toEqual({ email: 'a***@example.org', verified: true, pendingEmail: 'b***@example.org' });
+    fake.rpc.mockResolvedValueOnce({ data: [{ email: 'a***@example.org', verified: true }], error: null } as never);
+    expect((await sdk.getRecoveryEmailStatus()).pendingEmail).toBeNull();
   });
 });

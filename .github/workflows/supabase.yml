@@ -9,8 +9,25 @@ on:
 permissions:
   contents: read
 
+# One deploy at a time, and never stop one in the middle of a migration.
+concurrency:
+  group: supabase
+  cancel-in-progress: false
+
 jobs:
+  # Separate job: npm packages never run on the machine that gets the Supabase secrets.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     # secrets only in the steps that need them (not job-wide: checkout and setup-cli never see them)
     env:
@@ -24,6 +41,13 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      # `link` ignores a refused request for the pooler address; `db push` then fails with a misleading IPv6 message.
+      - name: Pooler address is known
+        run: |
+          if [ ! -s supabase/.temp/pooler-url ]; then
+            echo "::error::Keine Pooler-Adresse: Dem Token in SUPABASE_ACCESS_TOKEN fehlt vermutlich das Recht 'Connection Pooling: Read'. Unter supabase.com → Account → Access Tokens ergänzen (zusätzlich nötig: Project Settings: Read, Edge Functions: Read-write) und das Secret aktualisieren."
+            exit 1
+          fi
       - run: supabase db push --remote --yes # non-interactive CI: confirm prompts
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

@@ -41,6 +41,7 @@ Frontend-Agent besitzt `sdk/**` und `app/**`. Niemand committet, der Orchestrato
   3. `setRecoveryEmail(password, email)` aufrufen. Scheitert dieser Schritt, bleibt das Konto trotzdem
      bestehen. Dann `AuthFailure` mit der Meldung „Konto erstellt, aber die E-Mail-Adresse konnte nicht
      gespeichert werden: … Bitte unter Konto erneut eintragen.“. Erkennbar über `err.accountCreated = true`.
+     Bei `mail_failed` ist die Adresse gespeichert; die Meldung nennt dann nur den nicht gesendeten Link.
   4. Datenbankfehler mit `username_taken` → „Dieser Benutzername ist schon vergeben.“
 - `signInWithGoogle(returnTo?: string)`:
   - Bei aktueller Gast-Session `linkIdentity({provider:'google', options:{redirectTo}})`. Der Gast wird so
@@ -98,7 +99,9 @@ Frontend-Agent besitzt `sdk/**` und `app/**`. Niemand committet, der Orchestrato
   - Neue Funktion `resendVerification()`: Sie sendet erneut an die hinterlegte, noch offene Adresse. Dafür
     gibt es einen neuen Body-Modus von `recovery-email-set`, `{resend: true}`, der kein Passwort braucht,
     aber die bestehenden Rate-Limits nutzt.
-- Konto-Seite: Ist `status === 'unverified'`, zeigt jede Route außer `#/verify-email` nur die Ansicht
+- Konto-Seite: Ist `status === 'unverified'`, zeigt jede Route außer `#/verify-email`, `#/reset`, `#/reset-request` (der
+  Link kann zu einem anderen Konto gehören), der Google-Rückkehr und den Rechtstexten nur die Ansicht
   „Bestätige deine E-Mail-Adresse“: maskierte Adresse, „Link erneut senden“, „Adresse ändern“ (mit
-  Passwort), „Abmelden“ und „Konto löschen“. Nach dem Klick auf den Link (`#/verify-email`) folgen
-  `refreshSession` und die Weiterleitung zum `return`-Ziel.
+  Passwort), „Abmelden“ und „Konto löschen“. Der Link führt auf `#/verify-email`; dort bestätigt
+  erst ein Klick auf den Knopf die Adresse (Mail-Scanner öffnen Links). Danach folgt `refreshSession`. Der Link in der
+  E-Mail enthält kein `return`; steht eines in der Adresse, geht es dorthin weiter.

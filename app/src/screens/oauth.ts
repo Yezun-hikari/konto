@@ -33,13 +33,12 @@ export const oauthReturnScreen: Screen = {
         if (!r) return navigate('konto', { return: ret }, true);
         if (r.status === 'error') {
           announce(r.message);
-          body.replaceChildren(
-            section(
-              'Nicht angemeldet',
-              note(r.message, 'warn'),
-              el('div', { className: 'actions' }, linkBtn('Zur Anmeldung', href('login', { return: ret }), true), linkBtn('Zum Konto', href('konto', { return: ret }))),
-            ),
-          );
+          const me = currentUser();
+          const signedIn = !!me && !me.isGuest; // e.g. a cancelled confirmation before deleting the account
+          const actions = el('div', { className: 'actions' });
+          if (!signedIn) actions.append(linkBtn('Zur Anmeldung', href('login', { return: ret }), true));
+          actions.append(linkBtn('Zum Konto', href('konto', { return: ret }), signedIn));
+          body.replaceChildren(section(signedIn ? 'Nicht abgeschlossen' : 'Nicht angemeldet', note(r.message, 'warn'), actions));
           return;
         }
         announce('Angemeldet.');

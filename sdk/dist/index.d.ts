@@ -72,6 +72,8 @@ export interface RecoveryEmailStatus {
     /** Possibly masked address (e.g. "a***@example.org"), null if none is stored. */
     email: string | null;
     verified: boolean;
+    /** Possibly masked new address that waits for confirmation; until then the confirmed `email` stays valid. */
+    pendingEmail: string | null;
 }
 /**
  * Sets the Supabase project explicitly (alternative to the VITE_SUPABASE_* build variables).
@@ -89,9 +91,11 @@ export declare function getClient(): SupabaseClient;
 export declare const ready: Promise<void>;
 /**
  * Asks the server whether the stored session's user still exists (e.g. account deleted on another device).
- * If not, signs out locally so the next ensureSession() starts a fresh guest. Network errors keep the session.
+ * If not, signs out locally so the next ensureSession() starts a fresh guest. Everything that does not say so clearly
+ * (network errors, rate limits, a 401 of the API gateway for a wrong key) keeps the session: guests cannot sign in again.
  */
 export declare function dropDeadSession(): Promise<void>;
+/** Maps a supabase-js user to AuthUser. Exported for tests only. */
 export declare function toAuthUser(u: Session['user'] | null | undefined): AuthUser | null;
 export declare const currentUser: () => AuthUser | null;
 /** True when there is no account yet or the session is anonymous. */
@@ -164,13 +168,15 @@ export declare const loginUrl: (returnTo?: string | undefined) => string;
 export declare const accountUrl: (returnTo?: string | undefined) => string;
 /**
  * Stores `email` as (not yet verified) recovery address and sends a confirmation link to it.
- * The password is verified server-side. Replaces a previous address.
+ * The password is verified server-side. A previous address that is already confirmed stays valid until the new one is
+ * confirmed; an unconfirmed one is replaced.
  */
 export declare function setRecoveryEmail(password: string, email: string): Promise<void>;
 /** Removes the recovery address (password verified server-side). Afterwards no reset is possible. */
 export declare function removeRecoveryEmail(password: string): Promise<void>;
 /**
- * Recovery address of the signed-in user (masked, e.g. "ma***@example.org") and whether it has been confirmed.
+ * Recovery address of the signed-in user (masked, e.g. "ma***@example.org"), whether it has been confirmed, and a new
+ * address that still waits for confirmation.
  * Reads the RPC `konto_recovery_email_status()` (no row → no address).
  */
 export declare function getRecoveryEmailStatus(): Promise<RecoveryEmailStatus>;
@@ -193,7 +199,7 @@ export declare function confirmPasswordReset(token: string, newPassword: string)
  */
 export declare function verifyRecoveryEmail(token: string): Promise<void>;
 /**
- * Sends the confirmation link again to the stored, not yet confirmed address (`recovery-email-set` with
+ * Sends the confirmation link again to the address that waits for confirmation (`recovery-email-set` with
  * `{ resend: true }`, no password, rate-limited server-side).
  */
 export declare function resendVerification(): Promise<void>;

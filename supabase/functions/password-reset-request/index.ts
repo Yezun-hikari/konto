@@ -1,7 +1,8 @@
 // POST { username } -> always { status: 'ok' } (or mail_unavailable when mail is not configured at all).
 // No login needed (verify_jwt = false). The answer and its timing never depend on the username: lookup, token and
 // mail run after the response (EdgeRuntime.waitUntil). A mail is sent only to a registered user's VERIFIED
-// recovery address, at most 3 per user and hour (counted in konto_tokens); each new link supersedes older ones.
+// recovery address, at most 3 per user and hour, 6 per address and day and then one every 2 hours, 300 per day in
+// total (konto_issue_token); each new link supersedes older ones.
 import { normalizeUsername, resetMail } from '../_shared/konto.ts';
 import { check, servePublic } from '../_server/http.ts';
 import { inBackground, newToken, requireMailConfig, sendMail } from '../_server/konto.ts';

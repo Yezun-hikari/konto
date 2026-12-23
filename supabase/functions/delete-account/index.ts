@@ -1,5 +1,5 @@
-// POST { password? , confirm? } -> { status: 'deleted' } | error wrong_password | rate_limited | reauth_required |
-// confirm_mismatch
+// POST { password? , confirm? } -> { status: 'deleted' } | error wrong_password | rate_limited | auth_unavailable |
+// reauth_required | confirm_mismatch
 // Deletes the caller's auth user; ON DELETE CASCADE removes profile, ratings, queue entry, username and every match
 // they played in (GDPR erasure). Works without a confirmed email (an unverified account can always be deleted).
 // - Guests: nothing needed.

@@ -6,10 +6,10 @@ const PRIVACY = '#/datenschutz';
 
 export const nutzungsbedingungen: LegalDoc = {
   title: 'Nutzungsbedingungen',
-  stand: '10. November 2026',
+  stand: '22. Dezember 2026',
   intro: [
     {
-      p: 'Diese Bedingungen gelten für das yezun.de-Konto und für die Seiten, die es nutzen: die Konto-Seite, XOX und die Handschrift-App.',
+      p: 'Diese Bedingungen gelten für das yezun.de-Konto und für die Seiten, die es nutzen: die Konto-Seite, XOX, die Handschrift-App und Pixelpet.',
     },
   ],
   sections: [
@@ -26,7 +26,7 @@ export const nutzungsbedingungen: LegalDoc = {
       heading: 'Leistungen und Verfügbarkeit',
       blocks: [
         {
-          p: 'Das Konto ermöglicht die Anmeldung auf allen Seiten von yezun.de. XOX bietet Partien zu zweit, online gegen andere oder gegen einen Bot, mit Wertung und Chat. Die Handschrift-App wandelt Text in Dateien in deiner eigenen Handschrift um.',
+          p: 'Das Konto ermöglicht die Anmeldung auf allen Seiten von yezun.de. XOX bietet Partien zu zweit, online gegen andere oder gegen einen Bot, mit Wertung und Chat. Die Handschrift-App wandelt Text in Dateien in deiner eigenen Handschrift um. Pixelpet ist ein Spiel um ein virtuelles Haustier; mit einem bestätigten Konto kannst du dort Freunde hinzufügen, besuchen und beschenken, Haustiere verheiraten und Duelle spielen.',
         },
         {
           p: 'Es besteht kein Anspruch auf eine bestimmte Verfügbarkeit oder auf den Fortbestand einzelner Funktionen. Funktionen können geändert, eingeschränkt oder eingestellt werden, und die Seiten können – etwa für Wartung oder wegen Störungen bei Dienstleistern – zeitweise nicht erreichbar sein.',
@@ -48,13 +48,13 @@ export const nutzungsbedingungen: LegalDoc = {
       ],
     },
     {
-      heading: 'Benutzernamen und Spitznamen',
+      heading: 'Benutzernamen, Spitznamen und Haustiernamen',
       blocks: [
         {
-          p: 'Benutzernamen und Spitznamen dürfen nicht beleidigend, obszön, diskriminierend, extremistisch oder sonst rechtswidrig sein, nicht über die Identität täuschen (etwa durch Nachahmen anderer Personen oder des Anbieters) und keine Werbung enthalten.',
+          p: 'Benutzernamen, Spitznamen und Haustiernamen dürfen nicht beleidigend, obszön, diskriminierend, extremistisch oder sonst rechtswidrig sein, nicht über die Identität täuschen (etwa durch Nachahmen anderer Personen oder des Anbieters) und keine Werbung enthalten.',
         },
         {
-          p: 'Spitznamen und Chatnachrichten werden automatisch auf anstößige Wörter geprüft. Diese Prüfung ist nicht vollständig; für deine Namen und Texte bist du trotzdem selbst verantwortlich.',
+          p: 'Spitznamen, Haustiernamen und Chatnachrichten werden automatisch auf anstößige Wörter geprüft. Diese Prüfung ist nicht vollständig; für deine Namen und Texte bist du trotzdem selbst verantwortlich.',
         },
       ],
     },
@@ -86,7 +86,7 @@ export const nutzungsbedingungen: LegalDoc = {
       heading: 'Deine Inhalte',
       blocks: [
         {
-          p: 'Deine Handschrift, die Texte, die du umwandelst, und die daraus erzeugten Dateien gehören dir. Du räumst dem Anbieter nur die Rechte ein, die nötig sind, um deine Inhalte für dich zu speichern und – bei Spitznamen und Chatnachrichten – deinen Mitspielenden anzuzeigen.',
+          p: 'Deine Handschrift, die Texte, die du umwandelst, und die daraus erzeugten Dateien gehören dir. Du räumst dem Anbieter nur die Rechte ein, die nötig sind, um deine Inhalte für dich zu speichern und – bei Namen, Chatnachrichten und dem Profil deines Haustiers – anderen Spielenden anzuzeigen.',
         },
         {
           p: 'Du bist für die Inhalte verantwortlich, die du eingibst, und stellst sicher, dass du dazu berechtigt bist. Sichere Dateien, die du behalten möchtest, selbst; ein Anspruch auf dauerhafte Speicherung besteht nicht.',

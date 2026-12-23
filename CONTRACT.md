@@ -22,9 +22,11 @@ configure(opts: { url: string; anonKey: string }): void   // Alternative zu VITE
 loginUrl(returnTo?: string): string        // https://yezun.de/konto/#/login?return=<encoded>
 accountUrl(returnTo?: string): string      // https://yezun.de/konto/#/konto?return=<encoded>
 // Recovery / Passwort-Reset
-setRecoveryEmail(password: string, email: string): Promise<void>   // sendet Bestätigungslink
+setRecoveryEmail(password: string, email: string): Promise<void>   // sendet Bestätigungslink; eine bestätigte Adresse gilt bis dahin weiter
 removeRecoveryEmail(password: string): Promise<void>
-getRecoveryEmailStatus(): Promise<{ email: string | null; verified: boolean }>  // via RPC konto_recovery_email_status()
+// via RPC konto_recovery_email_status(): (email, verified, pending_email), beide Adressen maskiert. Ersteintrag: email gesetzt,
+// verified=false, pending_email null. Ist schon eine bestätigt: verified=true, pending_email = neue, noch offene Adresse
+getRecoveryEmailStatus(): Promise<{ email: string | null; verified: boolean; pendingEmail: string | null }>
 requestPasswordReset(username: string): Promise<void>  // antwortet immer gleich (keine Enumeration)
 confirmPasswordReset(token: string, newPassword: string): Promise<{ username: string }>
 verifyRecoveryEmail(token: string): Promise<void>   // danach refreshSession → status 'active'

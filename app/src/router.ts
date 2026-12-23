@@ -13,15 +13,33 @@ const routeListeners: ((params: URLSearchParams) => void)[] = [];
 let outlet: HTMLElement | null = null;
 let cleanup: void | (() => void);
 let guard: ((id: string) => string | null) | null = null;
+let active: string | null = null;
+let held = 0;
 
 /** Lets a check replace the requested screen (e.g. unconfirmed accounts only see the confirmation screen). */
 export function setGuard(fn: (id: string) => string | null): void {
   guard = fn;
 }
 
-/** Re-renders the current route (after the guard's answer changed). */
+/**
+ * Applies a changed guard answer. Renders only if that leads to another screen: a screen that stays keeps its state
+ * (typed input, or a token it has already removed from the address bar).
+ */
 export function refreshRoute(): void {
-  render();
+  if (!held && resolve().id !== active) render();
+}
+
+/**
+ * Keeps the current screen while `task` runs, even if the guard's answer changes (registration signs in before the
+ * email address is stored). `task` has to navigate itself when it changed the sign-in.
+ */
+export async function holdRoute<T>(task: () => Promise<T>): Promise<T> {
+  held++;
+  try {
+    return await task();
+  } finally {
+    held--;
+  }
 }
 
 export function registerScreen(id: string, screen: Screen): void {
@@ -57,13 +75,19 @@ export function scrubParams(id: string, keep?: Record<string, string | null | un
   history.replaceState(null, '', href(id, keep));
 }
 
-function render(): void {
-  if (!outlet) return;
+/** The screen for the current address (after the guard) and its params. */
+function resolve(): { id: string; query: string } {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const requested = screens.has(path) ? path : 'konto';
   const guarded = guard?.(requested);
-  const id = guarded && screens.has(guarded) ? guarded : requested;
+  return { id: guarded && screens.has(guarded) ? guarded : requested, query };
+}
+
+function render(): void {
+  if (!outlet) return;
+  const { id, query } = resolve();
   const screen = screens.get(id)!;
+  active = id;
   cleanup?.();
   outlet.replaceChildren();
   document.title = `${screen.title} · Konto · yezun.de`;
