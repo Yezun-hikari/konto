@@ -503,3 +503,11 @@ verify_jwt = false
 
 [functions.tamagotchi-profile]
 verify_jwt = true
+
+# Pixelpet Web Push: VAPID key, register / remove a browser (confirmed accounts only).
+[functions.tamagotchi-push]
+verify_jwt = true
+
+# Called by pg_cron through pg_net; checks the secret in the body itself.
+[functions.tamagotchi-push-send]
+verify_jwt = false

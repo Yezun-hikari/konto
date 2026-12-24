@@ -7,7 +7,7 @@ const TERMS = '#/nutzungsbedingungen';
 
 export const datenschutz: LegalDoc = {
   title: 'Datenschutzerklärung',
-  stand: '23. Dezember 2026',
+  stand: '24. Dezember 2026',
   intro: [
     {
       p: 'Diese Erklärung gilt für die Seiten auf yezun.de, die das gemeinsame yezun.de-Konto nutzen: die Konto-Seite (yezun.de/konto), das Spiel XOX (yezun.de/xox), die Handschrift-App (yezun.de/handwriting) und das Haustier-Spiel Pixelpet (yezun.de/pixelpet). Sie beschreibt, welche personenbezogenen Daten dabei verarbeitet werden, wozu und wie lange.',
@@ -152,7 +152,8 @@ export const datenschutz: LegalDoc = {
             'die Zeitpunkte deiner verschickten Freundschaftsanfragen, um ein Tageslimit durchzusetzen. Einträge, die älter als ein Tag sind, werden bei deiner nächsten Anfrage gelöscht, spätestens mit deinem Konto;',
             'Besuche bei anderen Haustieren, verschickte und erhaltene Geschenke sowie Heiratsanträge und Hochzeiten (mit Benutzernamen und Haustiernamen beider Seiten), jeweils mit Zeitpunkt;',
             'deinen Online-Status: den Zeitpunkt, zu dem das Spiel bei dir zuletzt geöffnet war. Gespeichert wird immer nur der letzte Zeitpunkt. Sehen können ihn nur Personen, mit denen du gegenseitig befreundet bist, und nur solange dein Profil sichtbar ist;',
-            'Ergebnisse von Duellen mit Freunden und den Punktestand gegen jeden Freund.',
+            'Ergebnisse von Duellen mit Freunden und den Punktestand gegen jeden Freund;',
+            'im Spielstand auch die voraussichtlich nächsten Hinweise deines Haustiers (höchstens 24, für bis zu sieben Tage, jeweils Zeitpunkt und kurzer Text wie „Mochi ist krank!“). Dein Browser berechnet sie bei jedem Speichern neu. Verschickt werden sie nur, wenn du Benachrichtigungen einschaltest (siehe unten).',
           ],
         },
         {
@@ -160,6 +161,33 @@ export const datenschutz: LegalDoc = {
         },
         {
           p: 'Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Prüfung von Namen und das Tageslimit für Anfragen Art. 6 Abs. 1 lit. f DSGVO. Die Daten bleiben höchstens gespeichert, bis du dein Konto löschst; Einträge, an denen zwei Konten beteiligt sind, bis eines der beiden gelöscht wird. Ältere Besuche, eingelöste Geschenke, erledigte Heiratsanträge und einzelne Duell-Ergebnisse werden bei weiterer Nutzung schon früher entfernt.',
+        },
+        { h3: 'Benachrichtigungen (Push)' },
+        {
+          p: 'Auf Wunsch meldet sich Pixelpet auf deinem Gerät, auch wenn die Seite geschlossen ist: wenn dein Haustier etwas braucht oder du eine Freundschaftsanfrage oder einen Heiratsantrag bekommst. Das ist ausgeschaltet, bis du es in den Optionen des Spiels einschaltest und deinem Browser erlaubst, und geht nur mit einem bestätigten Konto. Ohne Konto zeigt Pixelpet Hinweise nur, solange die Seite geöffnet ist; dafür wird nichts an uns übertragen.',
+        },
+        { p: 'Schaltest du Benachrichtigungen ein, speichern wir zu deinem Konto:' },
+        {
+          ul: [
+            'für jedes Gerät (höchstens zehn) die Push-Adresse, die dein Browser bei seinem Push-Dienst anlegt, und zwei Schlüssel zum Verschlüsseln der Nachrichten, dazu den Zeitpunkt der ersten und der letzten Anmeldung des Geräts sowie Zahl und Zeitpunkt zuletzt fehlgeschlagener Zustellungen;',
+            'bis zu welchem Zeitpunkt Hinweise schon verschickt wurden und wann der nächste ansteht;',
+            'bei einer neuen Freundschaftsanfrage oder einem Heiratsantrag einen Vermerk, von welchem Konto sie kommt und wann sie verschickt wurde. Er wird nach 24 Stunden gelöscht (spätestens eine Stunde danach).',
+          ],
+        },
+        {
+          p: 'Während das Spiel bei dir geöffnet ist, verschicken wir keine Benachrichtigungen. Hinweise deines Haustiers aus dieser Zeit entfallen, Anfragen und Anträge kommen danach. Dafür nutzen wir den oben genannten Online-Status.',
+        },
+        {
+          p: 'Zugestellt werden die Nachrichten über den Push-Dienst des Herstellers deines Browsers, je nach Gerät Google, Apple, Mozilla oder Microsoft. Dein Browser baut die Verbindung dorthin selbst auf. Unser Server übergibt dem Dienst die Push-Adresse und die Nachricht. Titel und Text sind Ende-zu-Ende verschlüsselt: Nur dein Browser kann sie lesen, der Push-Dienst nicht. Er erfährt aber, dass und wann eine Nachricht von yezun.de an dein Gerät geht, wie groß sie ist und welcher Art sie ist (Haustier oder Freunde), und kennt technisch bedingt die IP-Adresse deines Geräts. Ist dein Gerät nicht erreichbar, bewahrt er die Nachricht bis zu vier Stunden auf. Die Verarbeitung kann in den USA stattfinden (Abschnitt 10); für sie gilt die Datenschutzerklärung des jeweiligen Anbieters.',
+        },
+        {
+          p: 'Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG), die du durch das Einschalten erteilst. Du kannst sie jederzeit mit Wirkung für die Zukunft widerrufen, indem du Benachrichtigungen in den Optionen des Spiels auf dem jeweiligen Gerät wieder ausschaltest. Dann werden Push-Adresse und Schlüssel dieses Geräts gelöscht, beim letzten Gerät auch die übrigen Angaben dieser Liste. Entziehst du nur dem Browser die Erlaubnis oder löschst die Browserdaten, wird die Adresse ungültig.',
+        },
+        {
+          p: 'Auch beim Abmelden gibt dein Browser die Adresse auf, aber nicht überall sofort: Meldest du dich auf der Konto-Seite oder in Pixelpet ab, geschieht es gleich, sonst beim nächsten Öffnen von Pixelpet auf diesem Gerät. Das gilt auch, wenn du dich in XOX oder der Handschrift-App abmeldest oder deine Sitzung von einem anderen Gerät aus beendet wird, zum Beispiel durch eine Passwortänderung. Bis dahin können auf dem Gerät weiter Benachrichtigungen für dein Konto erscheinen. Schalte sie dort vorher aus, wenn du das nicht möchtest, etwa auf einem geteilten Gerät.',
+        },
+        {
+          p: 'Eine Adresse, die der Browser aufgegeben hat, löschen wir, sobald der Push-Dienst sie uns bei der nächsten Zustellung als ungültig meldet, spätestens mit deinem Konto.',
         },
       ],
     },
@@ -184,11 +212,12 @@ export const datenschutz: LegalDoc = {
         {
           ul: [
             'deine Anmeldesitzung (Zugangs-Token). Alle Seiten auf yezun.de teilen sich diesen Eintrag, deshalb bist du überall gleichzeitig angemeldet. Er wird beim Abmelden entfernt;',
-            'Einstellungen wie das Farbschema und – je nach Seite – die oben genannten lokalen Daten.',
+            'Einstellungen wie das Farbschema und – je nach Seite – die oben genannten lokalen Daten;',
+            'in Pixelpet deine Wahl, ob dieses Gerät Benachrichtigungen zeigt, und, wenn sie eingeschaltet sind, die Push-Adresse des Geräts mit der Kennung deines Kontos.',
           ],
         },
         {
-          p: 'Während einer Anmeldung mit Google wird kurzzeitig ein technischer Vermerk im Sitzungsspeicher (sessionStorage) abgelegt. Pixelpet legt außerdem die Dateien des Spiels (ohne persönliche Daten) im Cache-Speicher deines Browsers ab, damit es auch offline funktioniert. Diese Speicherungen sind für die von dir gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Die Besuchsstatistik (Abschnitt 2) legt nach Angaben von Cloudflare nichts in deinem Browser ab.',
+          p: 'Während einer Anmeldung mit Google wird kurzzeitig ein technischer Vermerk im Sitzungsspeicher (sessionStorage) abgelegt. Pixelpet legt außerdem die Dateien des Spiels (ohne persönliche Daten) im Cache-Speicher deines Browsers ab, damit es auch offline funktioniert. Diese Speicherungen sind für die von dir gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Die Push-Anmeldung legt dein Browser nur an, wenn du Benachrichtigungen einschaltest (Abschnitt 7). Die Besuchsstatistik (Abschnitt 2) legt nach Angaben von Cloudflare nichts in deinem Browser ab.',
         },
       ],
     },
@@ -209,7 +238,7 @@ export const datenschutz: LegalDoc = {
           ],
         },
         {
-          p: 'Google erhält Daten nur, wenn du die Google-Anmeldung wählst (Abschnitt 8). Andere Spielende sehen in XOX deinen Spitznamen, deine Wertung, den Partieverlauf und deine Chatnachrichten in gemeinsamen Partien; in Pixelpet sehen sie das Profil deines Haustiers mit deinem Benutzernamen (Abschnitt 7). Darüber hinaus geben wir keine Daten weiter und verkaufen keine Daten.',
+          p: 'Google erhält Daten nur, wenn du die Google-Anmeldung wählst (Abschnitt 8) oder in einem Browser mit dem Push-Dienst von Google Benachrichtigungen einschaltest. Schaltest du in Pixelpet Benachrichtigungen ein, erhält der Push-Dienst deines Browsers (Google LLC, Apple Inc., Mozilla Corporation oder Microsoft Corporation, alle USA, bzw. deren europäische Gesellschaften) die Push-Adresse und die verschlüsselten Nachrichten (Abschnitt 7). Diese Anbieter handeln dabei in eigener Verantwortung. Andere Spielende sehen in XOX deinen Spitznamen, deine Wertung, den Partieverlauf und deine Chatnachrichten in gemeinsamen Partien; in Pixelpet sehen sie das Profil deines Haustiers mit deinem Benutzernamen (Abschnitt 7). Darüber hinaus geben wir keine Daten weiter und verkaufen keine Daten.',
         },
         { h3: 'Übermittlung in die USA' },
         {
@@ -227,6 +256,7 @@ export const datenschutz: LegalDoc = {
             'Chatnachrichten: 24 Stunden;',
             'Links in E-Mails: 24 Stunden bzw. 1 Stunde gültig, danach innerhalb einer Stunde gelöscht;',
             'Protokolle zur Missbrauchsabwehr: ein bis zwei Tage (Tageslimit für Freundschaftsanfragen in Pixelpet: siehe Abschnitt 7);',
+            'Benachrichtigungen in Pixelpet: Push-Adresse und Schlüssel eines Geräts, bis du sie dort ausschaltest, der Push-Dienst die Adresse als ungültig meldet oder du dein Konto löschst; Vermerke zu Anfragen und Anträgen 24 Stunden, danach innerhalb einer Stunde gelöscht; nicht zugestellte Nachrichten beim Push-Dienst bis zu vier Stunden;',
             'Besuchsstatistik: einzelne Messdaten 7 Tage, danach eine Stichprobe (Abschnitt 2);',
             'Daten im Browser: bis du sie löschst; die Anmeldesitzung wird beim Abmelden entfernt.',
           ],
@@ -253,7 +283,7 @@ export const datenschutz: LegalDoc = {
           p: [
             'Dein Konto oder deine Gastdaten kannst du jederzeit selbst auf der ',
             { text: 'Konto-Seite', href: KONTO },
-            ' löschen. Dabei werden alle zugehörigen Daten entfernt, einschließlich Benutzername, E-Mail-Adresse, Wertungen, Partien, Handschrift- und Pixelpet-Daten. Für alle anderen Anliegen schreib an ',
+            ' löschen. Dabei werden alle zugehörigen Daten entfernt, einschließlich Benutzername, E-Mail-Adresse, Wertungen, Partien, Handschrift- und Pixelpet-Daten (auch der Push-Adressen). Für alle anderen Anliegen schreib an ',
             { field: 'email', mailto: true },
             '.',
           ],
