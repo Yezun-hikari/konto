@@ -15,6 +15,7 @@ import {
   type RecoveryEmailStatus,
 } from '../../../sdk/src/index.ts';
 import { announce } from '../announce.ts';
+import { dropPixelpetPush } from '../pixelpet-push.ts';
 import { section, el, errorText, field, form, linkBtn, note, panel, returnTarget, setFlash, setMsg, shortUrl, takeFlash } from '../dom.ts';
 import { href, navigate, scrubParams, type Screen } from '../router.ts';
 import { currentPasswordField, emailField, newPasswordFields, notConfigured } from './common.ts';
@@ -230,6 +231,7 @@ export function sessionCard(): HTMLElement {
   const btn = el('button', { className: 'btn', text: 'Abmelden', attrs: { type: 'button' } });
   btn.addEventListener('click', async () => {
     btn.disabled = true;
+    void dropPixelpetPush();
     await logout().catch(() => {});
     announce('Abgemeldet.');
   });

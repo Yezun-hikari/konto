@@ -1,5 +1,6 @@
 import { AuthFailure, currentUser, login, logout, onAuthChange, ready, register } from '../../../sdk/src/index.ts';
 import { announce } from '../announce.ts';
+import { dropPixelpetPush } from '../pixelpet-push.ts';
 import { section, el, form, linkBtn, note, panel, returnTarget, setFlash, shortUrl } from '../dom.ts';
 import { holdRoute, href, navigate, type Screen } from '../router.ts';
 import { currentPasswordField, done, emailField, googleButton, newPasswordFields, notConfigured, orDivider, usernameField } from './common.ts';
@@ -40,6 +41,7 @@ export const loginScreen: Screen = {
         const out = el('button', { className: 'btn', text: 'Abmelden', attrs: { type: 'button' } });
         out.addEventListener('click', async () => {
           out.disabled = true;
+          void dropPixelpetPush();
           await logout().catch(() => {});
           announce('Abgemeldet.');
         });

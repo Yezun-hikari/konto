@@ -13,6 +13,7 @@ Die Dateien hier sind deshalb nur die Vorlage zum Übernehmen:
 **Reihenfolge:** Die Edge Function schreibt die Spalte `pet_id`, die erst die zweite Migration anlegt – Migration und
 Function also zusammen ausrollen (der `supabase.yml`-Workflow im `konto`-Repo macht beides). Der Client kommt mit
 beidem zurecht: Ohne die zweite Migration fehlt nur das Heiraten (er liest die Profile mit `select *`).
+Später dazugekommen und nur hier im Repo: alle weiteren `*_tamagotchi_*.sql` und `functions/tamagotchi-push*`.
 
 Zusätzlich in `supabase/config.toml` des `konto`-Repos (unverändert, die Heirat braucht keine neue Function):
 
@@ -63,6 +64,56 @@ verheiratet abgewiesen, Doppelanträge (auch in Gegenrichtung), max. 3 offene An
 keine direkte Tabellen-/Hilfsfunktions-Rechte, Gäste/unbestätigt/anon abgewiesen, zwei gleichzeitige Annahmen für
 dasselbe Haustier (nur eine gelingt), fremde Pet-Id nicht veröffentlichbar und nie blockierend (Heirat an Konto + Pet gebunden),
 Tageslimit trotz wechselnder Pet-Ids, 24-h-Pause nach Ablehnung, Cascade.
+
+## Benachrichtigungen (Web Push)
+
+Migration `20261224000000_tamagotchi_push.sql`, Edge Functions `tamagotchi-push` und `tamagotchi-push-send`,
+`_shared/webpush.ts` (VAPID und Verschlüsselung nur mit WebCrypto).
+
+Der Server simuliert nichts. Der Client rechnet bei jedem Speichern voraus und legt die nächsten Hinweise in den
+Spielstand: `state.push = { rev, items: [{ t: <ms>, b: <Text> }] }` (höchstens 24). Der Plan gilt nur, wenn `rev` die
+Revision genau dieser Zeile ist; ein alter Client, der einen veralteten Plan mitschleppt, löst also nichts aus.
+
+| Tabelle / Funktion | Zweck | Zugriff |
+|---|---|---|
+| `tamagotchi_push_config` | eine Zeile: VAPID-Schlüsselpaar, Geheimnis zwischen Cron-Job und Versand, Projekt-Adresse; füllt sich beim ersten Aufruf selbst | niemand direkt |
+| `tamagotchi_push_subscriptions` | Push-Adresse und Schlüssel je Browser, höchstens 10 pro Konto (die am längsten nicht gesehene fällt weg) | niemand direkt |
+| `tamagotchi_push_state` | je Konto: bis wohin der Plan verschickt ist (`last_t`) und wann der nächste Hinweis fällig ist (`next_t`) | niemand direkt |
+| `tamagotchi_push_queue` | neue Freundschaftsanfragen und Heiratsanträge (nur wer gefragt hat), 24 h aufbewahrt; füllen Trigger, die die Anfrage selbst nie scheitern lassen | niemand direkt |
+| `tamagotchi_push_setup`, `_subscribe`, `_unsubscribe` | für die Edge Function `tamagotchi-push` | nur `service_role` |
+| `tamagotchi_push_sender`, `_claim`, `_report` | für die Edge Function `tamagotchi-push-send` | nur `service_role` |
+| `tamagotchi_push_tick()` | Cron-Job `tamagotchi-push`, jede Minute: ruft den Versand über `pg_net` auf, wenn etwas fällig ist | nur der Cron-Job |
+| `tamagotchi_push_purge()` | Cron-Job `purge-tamagotchi-push`, stündlich: alte Einträge der Warteschlange, Laufprotokoll dieser beiden Jobs nach 3 Tagen | nur der Cron-Job |
+
+Edge Function `tamagotchi-push` (mit Login, nur bestätigte Konten): `{action:'key'}` → `{key}`,
+`{action:'subscribe', endpoint, p256dh, auth}` und `{action:'unsubscribe', endpoint}` → `{ok:true}`. Angenommen werden
+nur Adressen der bekannten Push-Dienste (Google, Apple, Mozilla, Microsoft), damit der Server nirgendwo sonst hin
+sendet.
+
+Regeln beim Versand:
+
+- Jede Nachricht geht höchstens einmal raus, auch bei gleichzeitigen Läufen. Scheitert die Zustellung, wird sie nicht
+  wiederholt. Bei 404/410 wird das Gerät gelöscht.
+- Sind mehrere Hinweise fällig, kommt nur der neueste. Hinweise des Haustiers verfallen nach 2 Stunden, Anfragen und
+  Anträge nach 24 Stunden oder sobald sie beantwortet sind.
+- Solange das Spiel offen ist (Herzschlag jünger als 90 s), geht nichts raus. Hinweise des Haustiers, die bis zum
+  letzten Herzschlag fällig waren, entfallen danach (der Spieler war ja da); spätere kommen. Anfragen und Anträge
+  warten, bis das Spiel zu ist.
+- Dieselbe Person löst innerhalb von 24 Stunden nur einen Hinweis je Art aus.
+- Ein neues Gerät bekommt keine alten Hinweise.
+- Beim Abmelden gibt der Browser die Push-Adresse auf (Konto-Seite: sofort, `app/src/pixelpet-push.ts` im `konto`-Repo;
+  Pixelpet: sofort oder beim nächsten Öffnen; XOX, Handschrift oder eine anderswo beendete Sitzung: erst beim nächsten
+  Öffnen von Pixelpet auf dem Gerät). Die Zeile hier fällt bei der nächsten Zustellung weg (404/410).
+- Ein Lauf holt nach etwa 300 Nachrichten nichts mehr ab (CPU-Limit der Edge Functions), der nächste macht weiter.
+
+**Reihenfolge:** zuerst `konto` (Migration, dann Functions, macht der Workflow), danach `pixelpet`. Ein alter Client
+speichert weiter wie bisher (ohne Plan kommen nur Anfragen und Anträge), ein neuer Client ohne das neue Backend meldet
+sich nur, solange die Seite offen ist. Von Hand ist nichts einzurichten. Wie man prüft, ob es läuft, steht in
+`supabase/README.md` im `konto`-Repo.
+
+Getestet gegen PostgreSQL 16 (nachgebaute Rollen, `cron` und `net` als Attrappen): Wasserstand, gleichzeitige Abholer,
+Zurückhalten bei offenem Spiel, kaputte Pläne, veraltete Revision, Trigger, Rechte, Cascade; beide Functions unter Deno
+gegen einen nachgebauten Push-Dienst.
 
 ## Grenzen
 

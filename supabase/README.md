@@ -32,6 +32,8 @@ bestehenden Migrationen als bereits angewendet erkennt). Neu hinzugekommen:
 
 - Migrationen `20261222000000_konto_pending_email.sql`, `20261222010000_konto_password_attempts.sql`,
   `20261222020000_konto_auth_guards.sql`: siehe „Kontosicherheit (2026-12-22)“
+- Migration `20261224000000_tamagotchi_push.sql` + Edge Functions `tamagotchi-push`, `tamagotchi-push-send`: siehe
+  „Pixelpet: Benachrichtigungen (Web Push)“
 
 ### Kontosicherheit (2026-12-22): Reihenfolge beim Einspielen
 
@@ -248,6 +250,45 @@ Ablauf und Regeln:
   Refresh-Tokens ungültig). Bereits ausgegebene Access-Tokens laufen spätestens nach `jwt_expiry` (1 h) ab.
 - Fehler kommen als `{ error: <code>, message: <deutscher Text> }`.
 
+### Pixelpet: Benachrichtigungen (Web Push)
+
+**Nichts davon wird von Hand eingerichtet.** Die Migration schaltet `pg_net` ein und legt die Cron-Jobs an, das
+VAPID-Schlüsselpaar erzeugt die Edge Function `tamagotchi-push` beim ersten Aufruf selbst, das Geheimnis zwischen
+Datenbank und Versand erzeugt die Datenbank. Es gibt kein Secret, das jemand setzen oder kopieren muss.
+
+Ablauf: Der Client legt beim Speichern die nächsten Hinweise im Spielstand ab (`state.push`). Der Cron-Job
+`tamagotchi-push` prüft jede Minute in der Datenbank, ob etwas fällig ist, und ruft nur dann über `pg_net` die Edge
+Function `tamagotchi-push-send` auf. Sie holt die fälligen Nachrichten mit `tamagotchi_push_claim` (jede höchstens
+einmal), verschlüsselt sie und schickt sie an den Push-Dienst des Browsers. Tabellen und Regeln stehen in
+`README-pixelpet.md`.
+
+Reihenfolge: zuerst dieses Repo ausrollen, dann `pixelpet`. Alte und neue Clients laufen mit dem alten und dem neuen
+Backend weiter; ohne das neue Backend gibt es nur Hinweise bei geöffneter Seite.
+
+Prüfen (SQL Editor):
+
+```sql
+-- Jobs vorhanden? (tamagotchi-push, purge-tamagotchi-push)
+select jobname, schedule, active from cron.job where jobname like '%tamagotchi-push';
+-- letzte Läufe
+select d.status, d.return_message, d.start_time from cron.job_run_details d join cron.job j using (jobid)
+ where j.jobname = 'tamagotchi-push' order by d.start_time desc limit 5;
+-- eingerichtet? (eine Zeile, sobald jemand Benachrichtigungen eingeschaltet hat; Schlüssel nicht mit ausgeben)
+select base_url, created_at from public.tamagotchi_push_config;
+-- angemeldete Geräte
+select count(*), count(*) filter (where failures > 0) as mit_fehlern from public.tamagotchi_push_subscriptions;
+-- Antworten des Versands (pg_net bewahrt sie 6 Stunden auf): 200 und {"ok":true,"sent":1,"gone":0,"failed":0}
+select created, status_code, timed_out, error_msg, content from net._http_response order by created desc limit 10;
+```
+
+Abgelehnte Zustellungen stehen im Log der Function `tamagotchi-push-send` (nur Dienst und Status, nie die Adresse).
+Keine Zeile in `net._http_response` heißt: Es war nichts fällig. Fehlt ein Job oder `pg_net`, die Erweiterung unter
+**Database → Extensions** aktivieren und den `do $$ … $$`-Block am Ende der Migration im SQL Editor ausführen.
+Anhalten im Notfall: `select cron.unschedule('tamagotchi-push');`
+
+Die Zeile in `tamagotchi_push_config` **nicht löschen**: Mit einem neuen Schlüsselpaar nehmen die Push-Dienste für die
+schon angemeldeten Geräte nichts mehr an, bis jedes Gerät Pixelpet wieder geöffnet hat.
+
 **Regel für neue Migrationen:** Neue Tabellen, Sequenzen und Funktionen in `public` bekommen für `anon` und
 `authenticated` **keine** Rechte mehr automatisch (Default Privileges sind entzogen). Jede neue Tabelle braucht
 RLS und ein ausdrückliches `grant select … to authenticated`, jede Funktion, die ein Client aufrufen darf, ein
@@ -284,7 +325,7 @@ npx supabase db push
 ```
 
 Das legt die Tabellen `profiles`, `ratings`, `queue`, `matches`, `match_messages`, `konto_recovery_emails`,
-`konto_tokens`, `konto_password_failures`, `konto_mail_log`, `handwriting_glyphs`, `handwriting_settings` mit allen Sicherheitsregeln an.
+`konto_tokens`, `konto_password_failures`, `konto_mail_log`, `handwriting_glyphs`, `handwriting_settings` und `tamagotchi_*` mit allen Sicherheitsregeln an.
 Kontrolle im Dashboard unter **Table Editor**: bei jeder Tabelle steht "RLS enabled".
 
 ## 6. Edge Functions hochladen
@@ -293,11 +334,12 @@ Kontrolle im Dashboard unter **Table Editor**: bei jeder Tabelle steht "RLS enab
 npx supabase functions deploy --project-ref <reference-id>
 ```
 
-Danach sind unter **Edge Functions** siebzehn Funktionen sichtbar:
+Danach sind unter **Edge Functions** neunzehn Funktionen sichtbar:
 `set-nickname`, `matchmake`, `move`, `resign`, `claim-timeout`, `delete-account`, `bot-game`, `bot-move`, `chat-send`
-(xox), `tamagotchi-profile` (Pixelpet) und `set-username`, `recovery-email-set`, `recovery-email-remove`, `password-change`,
+(xox), `tamagotchi-profile`, `tamagotchi-push`, `tamagotchi-push-send` (Pixelpet) und `set-username`, `recovery-email-set`, `recovery-email-remove`, `password-change`,
 `recovery-email-verify`, `password-reset-request`, `password-reset-confirm` (Konto). Bei den letzten drei steht "Verify JWT" auf **aus** (aus `config.toml`, gewollt:
-sie werden ohne Login aus Mail-Links aufgerufen und prüfen ihr Token selbst).
+sie werden ohne Login aus Mail-Links aufgerufen und prüfen ihr Token selbst), ebenso bei `tamagotchi-push-send` (ruft nur die
+Datenbank auf, prüft ihr Geheimnis selbst).
 
 ## 7. GitHub einrichten (automatisches Deployment)
 
@@ -372,7 +414,7 @@ Funktioniert nur im Entwicklungsmodus, nicht auf der veröffentlichten Seite.
   `konto_account_meta`, `konto_username_store`, `konto_guard_password` (auf `auth.users`), `konto_guard_identity`
   (auf `auth.identities`)
 - `functions/<name>/index.ts` – die Edge Functions
-- `functions/_shared/` – reiner TS-Code ohne Deno-APIs (`rules.ts`, `profanity.ts`, `bot.ts`, `konto.ts`), mit
+- `functions/_shared/` – reiner TS-Code ohne Deno-APIs (`rules.ts`, `profanity.ts`, `bot.ts`, `konto.ts`, `webpush.ts`), mit
   vitest-Tests (`*.test.ts`)
 - `functions/_server/` – nur für Edge Functions (CORS, Login-Prüfung, Datenbankzugriff)
 
